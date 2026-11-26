@@ -1,0 +1,240 @@
+/* Crash Out Entertainment — crashoutent.com
+   One-page scroll on pure black. Brand colours from 02_MARKA:
+   ink #231f20, paper #dddddd, flame #cc3300, blue #004fff. */
+
+:root {
+  --bg: #000;
+  --paper: #dddddd;
+  --muted: #7d7d7d;
+  --line: rgba(221, 221, 221, 0.14);
+  --flame: #cc3300;
+
+  --font: "Outfit", "Helvetica Neue", Arial, sans-serif;
+  --label: "Archivo", "Helvetica Neue", Arial, sans-serif; /* the logo's "entertainment" font */
+  --pad: clamp(20px, 4.5vw, 72px);
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--paper);
+  font-family: var(--font);
+  font-size: 18px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+::selection { background: var(--paper); color: #000; }
+/* no text selection or image dragging anywhere on the site */
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+img, svg, canvas { -webkit-user-drag: none; user-drag: none; }
+
+a { color: inherit; text-decoration: none; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--paper); outline-offset: 4px; border-radius: 4px; }
+img, svg { display: block; max-width: 100%; height: auto; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- panels: one screen each, snapping ---------- */
+.panel {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: grid;
+  place-content: center;
+  padding: 96px var(--pad) 64px;
+}
+
+/* ---------- nav ---------- */
+.nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 22px var(--pad);
+  pointer-events: none;
+}
+.nav > * { pointer-events: auto; }
+.nav__logo img { width: 140px; }
+.nav__links { display: flex; gap: clamp(16px, 2.6vw, 36px); font-size: 15px; }
+.nav__links a { color: var(--muted); transition: color 0.2s; }
+.nav__links a:hover, .nav__links a.is-on { color: var(--paper); }
+
+/* section dots */
+.dots {
+  position: fixed;
+  right: clamp(14px, 2vw, 28px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 50;
+  display: grid;
+  gap: 12px;
+}
+.dots a {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+  transition: background 0.3s, transform 0.3s var(--ease);
+}
+.dots a:hover { background: var(--muted); }
+.dots a.is-on { background: var(--paper); transform: scale(1.3); }
+
+/* ---------- 1. 3D icon ---------- */
+.hero { padding: 0; place-content: stretch; }
+.hero__canvas { width: 100%; height: 100vh; height: 100svh; display: block; }
+.hero__flat { display: none; }
+.no-3d .hero__canvas { display: none; }
+.no-3d .hero__flat { display: block; place-self: center; width: min(46vw, 340px); filter: invert(0.87); }
+.hero__cue {
+  position: absolute;
+  left: 50%;
+  bottom: 32px;
+  width: 1px;
+  height: 44px;
+  background: linear-gradient(var(--paper), transparent);
+  transform-origin: top;
+  animation: cue 2.4s var(--ease) infinite;
+}
+@keyframes cue { 0% { transform: scaleY(0); opacity: 1; } 60% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+
+/* ---------- 2. roster ---------- */
+.roster__list { display: grid; gap: clamp(8px, 2vw, 24px); text-align: center; }
+.roster__list h2 {
+  font-size: clamp(56px, 11vw, 196px);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  transition: color 0.4s;
+}
+.roster__list:hover h2 { color: #333; }
+.roster__list li:hover h2 { color: var(--paper); }
+
+/* ---------- 3. release ---------- */
+.release {
+  place-content: center start;
+  gap: clamp(40px, 7vh, 88px);
+}
+.release__item { display: grid; justify-items: start; gap: 14px; }
+.release__item h2 {
+  font-size: clamp(44px, 6.4vw, 112px);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+}
+.release__item p { color: var(--muted); font-size: clamp(17px, 1.4vw, 20px); }
+.release__item--next h2 { color: #3a3a3a; }
+.btn {
+  margin-top: 10px;
+  padding: 13px 22px;
+  border-radius: 999px;
+  border: 1px solid var(--paper);
+  font-size: 15px;
+  transition: background 0.2s, color 0.2s;
+}
+.btn:hover { background: var(--paper); color: #000; }
+
+/* ---------- 4. what we do ---------- */
+.work__list { display: grid; gap: clamp(4px, 1vw, 12px); text-align: center; }
+.work__list li {
+  font-size: clamp(30px, 4.6vw, 76px);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: #4a4a4a;
+  transition: color 0.3s;
+}
+.work__list li:hover { color: var(--paper); }
+
+/* ---------- 5. nights ---------- */
+.nights { justify-items: center; gap: 16px; text-align: center; }
+.nights__mascot {
+  width: min(60vw, 420px);
+  aspect-ratio: 1;
+  position: relative;
+}
+.nights__mascot::before {
+  /* the plain mascot types are black: paper disc behind them, like the badge types */
+  content: "";
+  position: absolute;
+  left: 49.5%; top: 54%;
+  width: 56%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--paper);
+  transform: translate(-50%, -50%);
+  transition: transform 0.35s var(--ease);
+}
+.nights__mascot[data-badge]::before { transform: translate(-50%, -50%) scale(0); }
+.nights__mascot img { position: relative; width: 100%; transform-origin: 50% 70%; animation: idle 4s ease-in-out infinite; }
+.nights__mascot.is-pop img { animation: pop 0.45s var(--ease); }
+@keyframes idle { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) translateY(-6px); } }
+@keyframes pop { 0% { transform: scale(0.82) rotate(-8deg); } 60% { transform: scale(1.06) rotate(4deg); } 100% { transform: scale(1); } }
+.nights__title {
+  font-size: clamp(40px, 6vw, 104px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.nights__title span { color: #4a4a4a; font-weight: 500; }
+
+/* ---------- 6. contact + giant wordmark ---------- */
+.contact {
+  place-content: end stretch;
+  gap: clamp(32px, 5vw, 72px);
+  padding-bottom: 28px;
+}
+.contact__mail {
+  justify-self: start;
+  font-size: clamp(30px, 6vw, 100px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  word-break: break-word;
+  background: linear-gradient(var(--paper), var(--paper)) left 100% / 0 2px no-repeat;
+  padding-bottom: 8px;
+  transition: background-size 0.5s var(--ease);
+}
+.contact__mail:hover { background-size: 100% 2px; }
+.contact__logo {
+  width: 100%;
+  fill: transparent;
+  stroke: rgba(221, 221, 221, 0.3);
+  stroke-width: 0.6;
+  transition: fill 1.4s var(--ease) 0.2s, stroke 1.4s var(--ease) 0.2s;
+}
+.contact.in .contact__logo { fill: var(--paper); stroke: transparent; }
+.contact__legal { font-size: 13px; color: var(--muted); }
+
+/* ---------- reveal ---------- */
+.js .panel:not(.hero) > * { opacity: 0; transform: translateY(24px); transition: opacity 0.9s var(--ease), transform 0.9s var(--ease); }
+.js .panel.in > * { opacity: 1; transform: none; }
+.js .panel.in > *:nth-child(2) { transition-delay: 0.08s; }
+.js .panel.in > *:nth-child(3) { transition-delay: 0.16s; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 900px) {
+  body { font-size: 17px; }
+  .nav__links { display: none; }
+  .nav__logo img { width: 120px; }
+  .dots { right: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  html { scroll-behavior: auto; scroll-snap-type: none; }
+  .js .panel:not(.hero) > * { opacity: 1; transform: none; }
+}
