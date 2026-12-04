@@ -13,6 +13,7 @@ import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/sto
 import { buildSfx } from './skate/sfx.js?v=3';
 import { buildMinimap } from './skate/minimap.js?v=1';
 import { buildRain } from './skate/weather.js?v=1';
+import { buildMusic } from './skate/music.js?v=1';
 import { loadMissions, MISSIONS } from './skate/missions.js?v=4';
 import { batchStatic } from './skate/batch.js?v=1';
 import { buildSkyline } from './skate/skyline.js?v=2';
@@ -61,7 +62,7 @@ async function init() {
   // the controls, said simply: a row of key chips under the game, and a picture card before it starts
   const HINTS = {
     keys: (pro) => [['↑', 'it'], ['← →', 'dön'], ['Space', pro ? 'basılı tut, bırak: zıpla' : 'zıpla'], ['J', 'flip'], ['K', 'grab'],
-      ...(pro ? [['L', 'grind'], ['Q', 'özel']] : []), ['B', 'yürü'], ['F', 'dükkan'], ['R', 'kurtar'], ['H', 'yardım']],
+      ...(pro ? [['L', 'grind'], ['Q', 'özel']] : []), ['B', 'yürü'], ['F', 'dükkan'], ['R', 'kurtar'], ['N', 'şarkı'], ['H', 'yardım']],
     touch: (pro) => [['◀ ▶', 'dön'], ['Ollie', pro ? 'basılı tut, bırak' : 'zıpla'], ['Flip · Grab', 'havada'], ...(pro ? [['Grind', 'rayda']] : []), ['Yürü', 'kaykay elde'], ['↺', 'kurtar']],
     pad: (pro) => [['Sol çubuk', 'sür'], ['A / ✕', 'zıpla'], ['X / ▢', 'flip'], ['B / ◯', 'grab'], ...(pro ? [['Y / △', 'grind']] : []), ['L3', 'yürü'], ['LB', 'dükkan'], ['Select', 'kurtar']],
   };
@@ -90,10 +91,31 @@ async function init() {
     c.append(graphic, el('b', null, title), el('span', null, text));
     return c;
   }
+  function appendInstall() {
+    const inst = window.__coInstall;
+    if (input() === 'touch' && inst?.can()) {
+      const box = el('div', 'game__install');
+      const txt = el('p', null); txt.append(el('b', null, 'Ana ekrana ekle'), el('span', null, inst.prompt ? 'Tam ekran oyna, daha akıcı.' : inst.ios ? 'Safari’de Paylaş → Ana Ekrana Ekle. Tam ekran, daha akıcı.' : 'Tarayıcı menüsü → Ana ekrana ekle. Tam ekran, daha akıcı.'));
+      box.append(txt);
+      if (inst.prompt) { const go = el('button', 'game__install-go', 'Ekle'); go.type = 'button'; go.addEventListener('click', (e) => { e.stopPropagation(); inst.how(); }); box.append(go); }
+      const x = el('button', 'game__install-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Kapat');
+      x.addEventListener('click', (e) => { e.stopPropagation(); localStorage.setItem('co-install', 'done'); box.remove(); });
+      box.append(x);
+      intro.append(box);
+    }
+  }
   function renderIntro() {
     const pro = !easy, how = input();
     intro.textContent = '';
+    intro.classList.toggle('is-door', how === 'touch' && !document.documentElement.classList.contains('play'));
+    if (intro.classList.contains('is-door')) {          // in the page on a phone: just the way in
+      intro.append(el('h3', null, 'Crash Out Skate'), el('p', 'game__intro-mode', 'Tam ekran açılır · dik ya da yatay'));
+      const go = el('span', 'game__play', 'Oyna'); intro.append(go);
+      appendInstall();
+      return;
+    }
     intro.append(el('h3', null, 'Nasıl oynanır'), el('p', 'game__intro-mode', pro ? 'Pro · denge ve zamanlama sende' : 'Kolay · denge oyunda, raylara kendin oturursun'));
+    appendInstall();
     const grid = el('div', 'game__cards');
     if (how === 'keys') {
       grid.append(
@@ -126,7 +148,7 @@ async function init() {
     intro.append(grid);
     intro.append(el('p', 'game__intro-tip', 'Bombalara değme, üstünden atla · C-R-A-S-H harflerini topla · metroya dikkat'));
     intro.append(el('p', 'game__intro-go', how === 'touch' ? 'Dokun · başla' : how === 'pad' ? 'A / ✕ · başla' : introPaused ? 'H · devam' : 'Boşluk · başla'));
-    if (how === 'keys') intro.append(el('p', 'game__intro-tip', 'P durdur · M ses · T skor tablosu · H bu ekran'));
+    if (how === 'keys') intro.append(el('p', 'game__intro-tip', 'P durdur · M ses · N sonraki şarkı · T skor tablosu · H bu ekran'));
   }
   function showIntro(v) {
     intro.hidden = !v; panel.classList.toggle('is-intro', v);
@@ -143,7 +165,10 @@ async function init() {
     showIntro(true);
   }
   intro.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.game__install')) return;
     e.preventDefault(); sfx.unlock();
+    // phone, still in the page: the first tap opens the game full screen with the how-to card
+    if (coarse && !document.documentElement.classList.contains('play')) { enterPlay(); renderIntro(); return; }
     if (introPaused) toggleIntro(); else if (state === 'idle' || state === 'over') press('jump');
   });
   showPadHint();
@@ -200,6 +225,8 @@ async function init() {
   applyLook();
   const fx = buildFx(scene);
   const sfx = buildSfx();
+  const music = buildMusic();
+  music.setMuted(sfx.muted);
   const missions = loadMissions();
   const rig = new THREE.Group(), lean = new THREE.Group();
   rig.add(lean); lean.add(rider.root);
@@ -1027,7 +1054,8 @@ async function init() {
   addEventListener('keydown', (e) => {
     if (!active) return;
     if (e.target.closest?.('input, textarea')) return;          // typing a nickname
-    sfx.unlock();
+    sfx.unlock(); music.unlock();
+    if (e.code === 'KeyN' && state !== 'board') { music.next(); return; }   // next song
     const a = Object.keys(KEYS).find((k) => KEYS[k].includes(e.code));
     if (state === 'shop' && e.code === 'Escape') { e.preventDefault(); closeStore(); return; }
     if (state === 'board' && e.code === 'Escape') { e.preventDefault(); board.close(); return; }
@@ -1042,17 +1070,18 @@ async function init() {
     if (a && !held(a)) release(a);
   });
   addEventListener('blur', () => { keys.clear(); charge = -1; if (grab) grab.held = false; });
-  panel.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
+  panel.addEventListener('pointerdown', () => { sfx.unlock(); music.unlock(); }, { capture: true });
   // a long press on the game must not open the copy menu or the magnifier (iOS); typing a nickname still works
   panel.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, a')) e.preventDefault(); });
   pad.addEventListener('touchstart', (e) => { if (e.target.closest('button')) e.preventDefault(); }, { passive: false });
-  canvas.addEventListener('pointerdown', () => { if (state === 'pause') togglePause(); else if (state !== 'run' && state !== 'shop') press('jump'); });
+  canvas.addEventListener('pointerdown', () => { enterPlay(); if (state === 'pause') togglePause(); else if (state !== 'run' && state !== 'shop') press('jump'); });
   pad.querySelectorAll('[data-act]').forEach((btn) => {
     const act = btn.dataset.act;
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       btn.setPointerCapture?.(e.pointerId);
       if (act in touch) touch[act] = true;
+      navigator.vibrate?.(act === 'jump' ? 12 : 6);
       press(act);
     });
     const off = () => { if (act in touch) touch[act] = false; release(act); };
@@ -1163,10 +1192,10 @@ async function init() {
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(1, PIXELS / h));
+    renderer.setPixelRatio(Math.min(1, PIXELS / Math.min(w, h)));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = w / h < 1 ? 72 : 60;
+    camera.fov = w / h < 1 ? Math.min(88, 60 + (h / w - 1) * 24) : 60;     // tall phone: see more of the park
     camera.updateProjectionMatrix();
   }
   addEventListener('resize', resize);
@@ -1289,6 +1318,97 @@ async function init() {
   }));
   panel.querySelector('.game__rescue')?.addEventListener('click', (e) => { rescue(); e.currentTarget.blur(); canvas.focus({ preventScroll: true }); });
 
+  // ---------- phones: full-screen play, one menu button, the home-screen offer, music ----------
+  const root = document.documentElement;
+  const standalone = root.classList.contains('app');
+  function iOSnow() { return /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  const isIOS = iOSnow();
+  panel.classList.toggle('is-touch', coarse);
+  let installEvt = null;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; renderMenu(); if (!intro.hidden) renderIntro(); });
+  addEventListener('appinstalled', () => { installEvt = null; localStorage.setItem('co-install', 'done'); renderMenu(); });
+  // on a phone the game takes the whole screen once you start, in either orientation
+  function enterPlay() {
+    if (!coarse || document.documentElement.classList.contains('play')) return;
+    document.documentElement.classList.add('play');
+    if (!document.documentElement.classList.contains('app') && !iOSnow() && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    requestAnimationFrame(() => dispatchEvent(new Event('resize')));
+  }
+  function exitPlay() {
+    if (document.documentElement.classList.contains('app')) return;
+    document.documentElement.classList.remove('play');
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    requestAnimationFrame(() => { dispatchEvent(new Event('resize')); panel.scrollIntoView({ block: 'start' }); });
+  }
+  if (standalone && coarse) root.classList.add('play');
+  addEventListener('orientationchange', () => setTimeout(() => dispatchEvent(new Event('resize')), 250));
+  // the install offer: Android gets the real prompt, iPhone gets the two taps it takes in Safari
+  const canInstall = () => coarse && !standalone && localStorage.getItem('co-install') !== 'done';
+  function installHow() {
+    if (installEvt) { installEvt.prompt(); installEvt.userChoice.then((r) => { if (r.outcome === 'accepted') localStorage.setItem('co-install', 'done'); installEvt = null; renderMenu(); }); return; }
+    say(isIOS ? 'Paylaş  →  Ana Ekrana Ekle' : 'Menü ⋮  →  Ana ekrana ekle', 3.2, 'tr');
+  }
+  window.__coInstall = { can: canInstall, how: installHow, ios: isIOS, get prompt() { return !!installEvt; } };
+
+  const menuBtn = $('.game__menubtn'), menuEl = $('.game__menu'), trackEl = $('.game__track');
+  if (coarse) menuBtn.hidden = false;
+  function renderMenu() {
+    if (!menuEl) return;
+    menuEl.querySelectorAll('[data-m="easy"],[data-m="pro"]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.m === 'easy') === easy)));
+    menuEl.querySelector('.game__m-sound').textContent = sfx.muted ? 'kapalı' : 'açık';
+    const hasMusic = music.count > 0;
+    menuEl.querySelector('[data-m="music"]').disabled = !hasMusic;
+    menuEl.querySelector('[data-m="next"]').disabled = !hasMusic || !music.on;
+    menuEl.querySelector('.game__m-music').textContent = !hasMusic ? 'yakında' : music.on ? 'açık' : 'kapalı';
+    const t = music.current();
+    menuEl.querySelector('.game__m-track').textContent = t ? t.title : '—';
+    menuEl.querySelector('[data-m="install"]').hidden = !canInstall();
+    menuEl.querySelector('[data-m="exit"]').hidden = standalone;
+    menuEl.querySelector('.game__menu-title').textContent = state === 'idle' || state === 'over' ? 'Menü' : 'Durdu';
+  }
+  function openMenu() {
+    if (state === 'shop' || state === 'board') return;
+    if (state === 'run') togglePause();
+    msgEl.classList.remove('is-on');
+    renderMenu();
+    menuEl.hidden = false; panel.classList.add('is-menu');
+    menuEl.querySelector('.game__menu-go').focus({ preventScroll: true });
+  }
+  function closeMenu(resume = true) {
+    menuEl.hidden = true; panel.classList.remove('is-menu');
+    if (resume && state === 'pause') togglePause();
+    else if (state === 'pause') say('Durdu · dokun devam', 0, 'tr');
+  }
+  menuBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  menuBtn.addEventListener('click', (e) => { e.stopPropagation(); if (menuEl.hidden) openMenu(); else closeMenu(); });
+  menuEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  menuEl.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-m]');
+    if (!b || b.disabled) return;
+    const m = b.dataset.m;
+    if (m === 'resume') closeMenu();
+    else if (m === 'easy' || m === 'pro') { modeBtns.find((x) => x.dataset.mode === m)?.click(); closeMenu(false); }
+    else if (m === 'rescue') { closeMenu(); rescue(); }
+    else if (m === 'board') { closeMenu(false); board.open(); }
+    else if (m === 'sound') { toggleSound(); renderMenu(); }
+    else if (m === 'music') { music.setOn(!music.on); renderMenu(); }
+    else if (m === 'next') { music.next(); renderMenu(); }
+    else if (m === 'help') { closeMenu(false); introPaused = state === 'pause'; showIntro(true); }
+    else if (m === 'install') { closeMenu(false); installHow(); }
+    else if (m === 'exit') { closeMenu(false); exitPlay(); }
+  });
+  // the song that just started, for a few seconds at the bottom of the screen
+  let trackT = 0;
+  music.onTrack((t) => {
+    renderMenu();
+    if (!t || !trackEl) return;
+    trackEl.textContent = '';
+    trackEl.append(el('b', null, t.title), ' ' + (t.artist || ''));
+    trackEl.classList.add('is-on'); clearTimeout(trackT);
+    trackT = setTimeout(() => trackEl.classList.remove('is-on'), 3600);
+  });
+  music.ready.then(renderMenu);
+
   // ---------- TABAK//TRAFİK: ride up to the screen, go in, spend points ----------
   const enterBtn = $('.game__enter'), storeEl = $('.game__store'), walletEl = $('.game__wallet b'), itemsEl = $('.game__items');
   const tabs = [...panel.querySelectorAll('.game__tabs button')];
@@ -1373,7 +1493,7 @@ async function init() {
   else if (coarse) enterBtn.querySelector('kbd').hidden = true;
 
   // ---------- sound toggle, train horn, the shared scoreboard ----------
-  function toggleSound() { sfx.setMuted(!sfx.muted); soundBtn.setAttribute('aria-pressed', String(!sfx.muted)); }
+  function toggleSound() { sfx.setMuted(!sfx.muted); music.setMuted(sfx.muted); soundBtn.setAttribute('aria-pressed', String(!sfx.muted)); renderMenu?.(); }
   soundBtn.setAttribute('aria-pressed', String(!sfx.muted));
   soundBtn.addEventListener('click', (e) => { sfx.unlock(); toggleSound(); e.currentTarget.blur(); });
   // a crash in the sky: the bang reaches the park a little late and softer the further it is
@@ -1463,6 +1583,7 @@ async function init() {
     const T = state === 'run' ? missionTarget() : null;
     // minimap, a few times a second
     panel.classList.toggle('is-run', state === 'run');
+    music.setDuck(state === 'run' ? 1 : 0.4);
     if (map && (mapT -= dt) <= 0) { mapT = 0.08; map.draw(p, heading + offset, T, bonus.on ? bonus : null, t); }
   }
 

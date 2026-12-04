@@ -196,8 +196,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .release__item h2 {
   font-family: var(--display);
   font-weight: 800;
-  font-size: clamp(32px, 4.6vw, 80px);
+  font-size: clamp(20px, 6.4vw, 80px);
   line-height: 0.9;
+  max-width: 100%;
   letter-spacing: -0.01em;
 }
 .release__item p { color: var(--muted); font-size: clamp(17px, 1.4vw, 20px); }
@@ -577,3 +578,244 @@ html.app #oyun { min-height: 100dvh; height: 100dvh; padding: max(10px, env(safe
 html.app #oyun > * { opacity: 1 !important; transform: none !important; }
 html.app .game__stage { height: auto; min-height: 0; align-self: stretch; margin: 6px 0 0; }
 html.app .game { grid-template-rows: auto 1fr auto; }
+
+/* ======================================================================
+   Game UI, refined: quiet glass controls in the brand colours, one menu on phones,
+   sheets for the shop and the scoreboard, full-screen play in either orientation.
+   ====================================================================== */
+.game {
+  --glass: rgba(18, 16, 16, 0.5);
+  --glass-line: rgba(241, 236, 228, 0.16);
+  --ink2: #0c0b0b;
+  --paper2: #f1ece4;
+  --sat: env(safe-area-inset-top, 0px); --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px);
+}
+/* desktop buttons: the same glass, no red rings */
+.game__opts button { background: var(--glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.game__mode { border-color: var(--glass-line); }
+.game__rescue { border-color: var(--glass-line) !important; }
+.game__opts .game__icon { border-color: var(--glass-line); }
+.game__opts button:hover { color: var(--paper2); }
+.game__store, .game__board { border-color: var(--glass-line); background: rgba(12, 11, 11, 0.92); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
+.game__store-foot > * { transition: background 0.15s, border-color 0.15s, transform 0.12s; }
+.game__store-foot > *:active, .game__submit button:active { transform: scale(0.97); }
+.game__item { transition: border-color 0.15s, background 0.15s, transform 0.12s; }
+.game__item:active { transform: scale(0.985); }
+
+/* ---------- full-screen play (phones) ---------- */
+html.play, html.play body { height: 100%; overflow: hidden; overscroll-behavior: none; scroll-snap-type: none; }
+html.play header.nav, html.play .dots { display: none !important; }
+html.play #oyun { position: fixed; inset: 0; z-index: 100; display: block; height: 100dvh; min-height: 0; padding: 0; background: #000; }
+html.play #oyun > * { opacity: 1 !important; transform: none !important; }
+html.play .game__stage { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; align-self: stretch; justify-self: stretch; }
+html.play .game__hint { display: none; }
+html.play .game__hud {
+  position: absolute; z-index: 3; top: 0; left: 0; right: 0; align-items: flex-start; pointer-events: none;
+  padding: calc(var(--sat) + 10px) calc(var(--sar) + 66px) 0 calc(var(--sal) + 16px);
+}
+html.play .game__score { font-size: 34px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
+html.play .game__letters { font-size: 14px; margin-top: 10px; }
+html.play .game__time { font-size: 22px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
+html.play .game__best-wrap { font-size: 10px; letter-spacing: 0.06em; }
+
+/* ---------- touch layout (in the page and full screen) ---------- */
+.is-touch .game__opts { display: none; }
+.game__menubtn {
+  position: absolute; z-index: 7; top: 10px; right: 12px; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--paper2);
+  background: var(--glass); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-tap-highlight-color: transparent; transition: transform 0.12s, background 0.15s;
+}
+.game__menubtn[hidden] { display: none; }
+.game__menubtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.game__menubtn:active { transform: scale(0.92); background: rgba(241, 236, 228, 0.2); }
+html.play .game__menubtn { top: calc(var(--sat) + 10px); right: calc(var(--sar) + 12px); }
+.is-touch .game__special { top: 12px; width: 96px; height: 4px; border-radius: 2px; overflow: hidden; }
+html.play .is-touch .game__special { top: calc(var(--sat) + 52px); left: calc(var(--sal) + 16px); }
+.is-touch .game__mission { top: 24px; left: 12px; max-width: calc(100% - 140px); font-size: 11px; padding: 5px 10px; border-radius: 999px; background: rgba(12, 11, 11, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+html.play .is-touch .game__mission { top: calc(var(--sat) + 62px); left: calc(var(--sal) + 14px); }
+.is-touch .game__map { top: 64px !important; bottom: auto !important; right: 12px !important; left: auto !important; width: 86px !important; border-radius: 10px; }
+html.play .is-touch .game__map { top: calc(var(--sat) + 64px) !important; right: calc(var(--sar) + 12px) !important; }
+.is-touch .game__msg { font-size: clamp(20px, 6vw, 34px); padding: 0 18px; top: 24%; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7); }
+.is-touch .game__combo { font-size: 13px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
+.is-menu .game__pad, .is-menu .game__combo, .is-menu .game__msg, .is-menu .game__mission, .is-menu .game__map, .is-menu .game__enter { visibility: hidden; }
+.is-intro .game__menubtn, .is-store .game__menubtn, .is-board .game__menubtn { visibility: hidden; }
+
+/* the pad: steering bottom-left, Ollie bottom-right with the tricks round it */
+.game__pad { --b: max(16px, calc(var(--sab) + 6px)); --s: max(14px, calc(var(--sal) + 6px)); --e: max(14px, calc(var(--sar) + 6px)); }
+.game__pad:not([hidden]) { position: absolute; inset: 0; display: block; pointer-events: none; z-index: 3; }
+.game__pad button {
+  position: absolute; pointer-events: auto; display: grid; place-items: center; padding: 0;
+  width: 58px; height: 58px; border-radius: 50%;
+  border: 1px solid var(--glass-line); background: var(--glass); color: var(--paper2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.35);
+  font: 700 11px/1 var(--label); letter-spacing: 0.08em; text-transform: uppercase;
+  transition: transform 0.08s ease-out, background 0.12s, color 0.12s, border-color 0.12s;
+}
+.game__pad button:active { background: rgba(241, 236, 228, 0.92); color: var(--ink2); border-color: transparent; transform: scale(0.93); }
+.game__pad svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.game__pad [data-act="left"], .game__pad [data-act="right"] { width: 70px; height: 70px; border-radius: 24px; bottom: var(--b); }
+.game__pad [data-act="left"] { left: var(--s); }
+.game__pad [data-act="right"] { left: calc(var(--s) + 80px); }
+.game__pad [data-act="walk"] { left: var(--s); bottom: calc(var(--b) + 82px); width: 70px; height: 34px; border-radius: 999px; font-size: 10px; }
+.game__pad [data-act="jump"] {
+  right: var(--e); bottom: var(--b); width: 92px; height: 92px;
+  background: linear-gradient(160deg, #e0401a, #b42a0c); border-color: rgba(255, 190, 160, 0.35); color: var(--paper2);
+  font: 800 12px/1 var(--display); letter-spacing: 0.04em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 24px rgba(204, 51, 0, 0.35);
+}
+.game__pad [data-act="jump"]:active { background: #8f2109; color: var(--paper2); }
+/* the tricks sit on an arc round Ollie: flip to the left, grab up-left, grind on top */
+.game__pad [data-act="flip"] { right: calc(var(--e) + 102px); bottom: calc(var(--b) + 17px); }
+.game__pad [data-act="grab"] { right: calc(var(--e) + 78px); bottom: calc(var(--b) + 79px); }
+.game__pad [data-act="grind"] { right: calc(var(--e) + 17px); bottom: calc(var(--b) + 103px); }
+.game__pad [data-act="special"] { right: calc(var(--e) + 158px); bottom: calc(var(--b) + 84px); width: 44px; height: 44px; opacity: 0.4; }
+.game__pad [data-act="special"] svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.game.is-special .game__pad [data-act="special"] { opacity: 1; color: #ff5a1f; border-color: rgba(255, 90, 31, 0.7); box-shadow: 0 0 18px rgba(255, 90, 31, 0.5); }
+.game__pad:not([hidden]) ~ .game__combo { bottom: calc(max(16px, var(--sab) + 6px) + 150px); }
+@media (orientation: landscape) and (max-height: 520px) {
+  .game__pad:not([hidden]) ~ .game__combo { bottom: calc(max(16px, var(--sab) + 6px) + 8px); }
+}
+
+/* the game menu (phones): a card over the paused game */
+.game__menu {
+  position: absolute; z-index: 9; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(360px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 10px; padding: 20px;
+  background: rgba(12, 11, 11, 0.9); border: 1px solid var(--glass-line); border-radius: 24px;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  animation: menu-in 0.22s var(--ease);
+}
+.game__menu[hidden] { display: none; }
+@keyframes menu-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } }
+.is-menu .game__stage::after { content: ""; position: absolute; inset: 0; z-index: 8; background: rgba(0, 0, 0, 0.45); }
+.game__menu-title { margin: 0 0 4px; font: 800 20px/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; color: var(--paper2); }
+.game__menu button { -webkit-tap-highlight-color: transparent; font-family: var(--label); color: var(--paper2); transition: transform 0.1s, background 0.15s, border-color 0.15s; }
+.game__menu button:active { transform: scale(0.97); }
+.game__menu button:disabled { opacity: 0.4; }
+.game__menu-go { padding: 15px; border-radius: 14px; background: var(--paper2); color: var(--ink2) !important; font-weight: 700; font-size: 15px; }
+.game__menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 2px; font: 700 13px var(--label); color: var(--muted); }
+.game__seg { display: flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--glass-line); }
+.game__seg button { padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 13px; color: var(--muted) !important; }
+.game__seg button[aria-pressed="true"] { background: var(--paper2); color: var(--ink2) !important; }
+.game__menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.game__menu-grid button, .game__menu-install {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 64px; padding: 12px 14px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--glass-line); text-align: left; font-weight: 700; font-size: 14px;
+}
+.game__menu small { font-weight: 400; font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game__menu-install { min-height: 0; border-color: rgba(204, 51, 0, 0.6); background: rgba(204, 51, 0, 0.12); }
+.game__menu-install[hidden] { display: none; }
+.game__menu-exit { padding: 10px; font-size: 13px; color: var(--muted) !important; }
+.game__menu-exit[hidden] { display: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .game__menu { width: min(600px, calc(100% - 32px)); padding: 16px; gap: 8px; }
+  .game__menu-grid { grid-template-columns: repeat(3, 1fr); }
+  .game__menu-grid button { min-height: 54px; padding: 10px 12px; }
+  .game__menu-go { padding: 12px; }
+}
+
+/* the song that just started */
+.game__track {
+  position: absolute; z-index: 4; left: 50%; top: calc(var(--sat) + 112px); transform: translate(-50%, -6px);
+  max-width: min(70%, 420px); padding: 7px 14px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: rgba(12, 11, 11, 0.7); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  font: 400 12px var(--label); color: var(--muted); pointer-events: none; opacity: 0; transition: opacity 0.3s, transform 0.35s var(--ease);
+}
+.game__track::before { content: "♪"; margin-right: 8px; color: #ff5a1f; }
+.game__track b { color: var(--paper2); font-weight: 700; margin-right: 6px; }
+.game__track.is-on { opacity: 1; transform: translate(-50%, 0); }
+.game__track:empty { display: none; }
+
+/* the home-screen offer on the how-to card */
+.game__install {
+  display: flex; align-items: center; gap: 10px; width: min(420px, 100%); padding: 10px 10px 10px 14px; border-radius: 16px; text-align: left;
+  background: rgba(204, 51, 0, 0.14); border: 1px solid rgba(204, 51, 0, 0.55);
+}
+.game__install p { flex: 1; margin: 0; display: grid; gap: 2px; }
+.game__install b { font: 700 13px var(--label); color: var(--paper2); }
+.game__install span { font: 400 11px/1.35 var(--label); color: #c9c2b8; }
+.game__install-go { padding: 9px 14px; border-radius: 999px; background: var(--paper2); color: var(--ink2); font: 700 13px var(--label); }
+.game__install-x { width: 30px; height: 30px; border-radius: 50%; color: var(--muted); font-size: 18px; line-height: 1; }
+
+/* ---------- the how-to card on touch ---------- */
+.is-touch .game__intro { justify-content: center; gap: 12px; padding: 64px 16px 20px; overflow-y: auto; }
+html.play .is-touch .game__intro { padding-top: calc(var(--sat) + 60px); padding-bottom: calc(var(--sab) + 16px); }
+.is-touch .game__intro h3 { font-size: 22px; }
+.is-touch .game__intro-mode { font-size: 12px; }
+.is-touch .game__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(420px, 100%); }
+.is-touch .game__card { padding: 10px 8px; border-radius: 14px; border-color: var(--glass-line); background: rgba(255, 255, 255, 0.035); gap: 4px; }
+.is-touch .game__card b { font-size: 12px; }
+.is-touch .game__card span { font-size: 11px; }
+.is-touch .game__caps { min-height: 40px; }
+.is-touch .game__intro .game__caps kbd { height: 30px; min-width: 32px; font-size: 11px; border-radius: 9px; border-bottom-width: 1px; background: var(--glass); border-color: var(--glass-line); }
+.is-touch .game__intro kbd.is-wide { min-width: 84px; background: linear-gradient(160deg, #e0401a, #b42a0c); border-color: transparent; color: var(--paper2); }
+.is-touch .game__intro-tip { display: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .is-touch .game__intro { padding-top: 16px; gap: 8px; }
+  .is-touch .game__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(620px, 100%); }
+  .is-touch .game__caps { min-height: 34px; }
+  .is-touch .game__intro h3 { font-size: 18px; }
+}
+
+/* ---------- shop and scoreboard as sheets on phones ---------- */
+.is-touch .game__store, .is-touch .game__board {
+  top: auto; left: 0; right: 0; bottom: 0; width: auto; transform: none; max-height: 82%;
+  padding: 26px max(18px, calc(var(--sar) + 12px)) calc(var(--sab) + 16px) max(18px, calc(var(--sal) + 12px));
+  border: 0; border-top: 1px solid var(--glass-line); border-radius: 24px 24px 0 0; gap: 14px;
+  animation: sheet-up 0.28s var(--ease);
+}
+.is-touch .game__store::before, .is-touch .game__board::before { content: ""; position: absolute; top: 9px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(241, 236, 228, 0.25); }
+.is-touch .game__board { height: 82%; }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .is-touch .game__store, .is-touch .game__board {
+    top: 0; left: auto; height: auto; max-height: none; width: min(420px, 58%);
+    padding-top: max(16px, calc(var(--sat) + 10px)); border-top: 0; border-left: 1px solid var(--glass-line); border-radius: 24px 0 0 24px;
+    animation-name: sheet-in;
+  }
+  .is-touch .game__store::before, .is-touch .game__board::before { display: none; }
+}
+@keyframes sheet-in { from { transform: translateX(24px); opacity: 0; } }
+.is-touch .game__store-head h3 { font-size: 17px; }
+.is-touch .game__tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 3px; gap: 2px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--glass-line); }
+.is-touch .game__tabs::-webkit-scrollbar { display: none; }
+.is-touch .game__tabs button, .is-touch .game__board-tabs button { flex: 1; border: 0; padding: 9px 12px; font-size: 13px; white-space: nowrap; }
+.is-touch .game__board-tabs { padding: 3px; gap: 2px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--glass-line); }
+.is-touch .game__item { min-height: 64px; border-radius: 14px; border-color: var(--glass-line); }
+.is-touch .game__item img { width: 52px; height: 52px; border-radius: 10px; }
+.is-touch .game__store-foot > * { padding: 14px 12px; font-size: 14px; }
+.is-touch .game__leave, .is-touch .game__board-close { border-color: var(--glass-line); background: rgba(255, 255, 255, 0.06); }
+.is-touch .game__rows { font-size: 14px; gap: 4px; }
+.is-touch .game__rows li { padding: 10px 10px; background: rgba(255, 255, 255, 0.03); border-radius: 12px; }
+.is-touch .game__rows .empty { background: none; padding-left: 2px; }
+.is-touch .game__rows li.is-me { background: rgba(204, 51, 0, 0.22); }
+.is-touch .game__submit input { font-size: 16px; padding: 12px; border-radius: 12px; }   /* 16px: iOS does not zoom the page */
+.is-touch .game__enter { padding: 14px 22px; font-size: 15px; box-shadow: 0 0 0 1px rgba(241, 236, 228, 0.25), 0 10px 30px rgba(204, 51, 0, 0.45); }
+/* the way in, on a phone in the page */
+.game__intro.is-door { gap: 14px; background: radial-gradient(ellipse at 50% 60%, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.82)); }
+.game__intro.is-door h3 { font-size: 24px; }
+.game__play {
+  display: grid; place-items: center; width: 116px; height: 116px; border-radius: 50%;
+  background: linear-gradient(160deg, #e0401a, #b42a0c); color: #f1ece4; font: 800 16px/1 var(--display); letter-spacing: 0.04em; text-transform: uppercase;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 12px 40px rgba(204, 51, 0, 0.45);
+  animation: play-pulse 2.2s ease-in-out infinite;
+}
+@keyframes play-pulse { 50% { transform: scale(1.04); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 12px 54px rgba(204, 51, 0, 0.6); } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .game__intro.is-door { padding: 10px 16px; gap: 8px; justify-content: center; }
+  .game__intro.is-door h3 { font-size: 16px; }
+  .game__intro.is-door .game__intro-mode { display: none; }
+  .game__play { width: 76px; height: 76px; font-size: 12px; }
+  .game__intro.is-door .game__install { padding: 6px 8px 6px 12px; }
+}
+.is-intro .game__track { visibility: hidden; }
+/* a phone on its side, still in the page: the stage fits under the nav, the score row waits for play */
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  html:not(.play) .game__hud { display: none; }
+  html:not(.play) .game__stage { height: calc(100svh - 86px); min-height: 0; margin: 70px 0 0; }
+  html:not(.play) .game { padding-top: 0; padding-bottom: 0; }
+  html:not(.play) .game__hint { display: none; }
+}

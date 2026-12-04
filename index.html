@@ -27,7 +27,7 @@
 
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/yvq5ilh.css">
-  <link rel="stylesheet" href="assets/css/style.css?v=13">
+  <link rel="stylesheet" href="assets/css/style.css?v=14">
 
   <script type="importmap">
     { "imports": {
@@ -209,15 +209,38 @@
           </div>
           <p class="game__msg" aria-live="polite"></p>
           <div class="game__pad" lang="en" hidden>
-            <button type="button" data-act="left" aria-label="Sola">◀</button>
-            <button type="button" data-act="right" aria-label="Sağa">▶</button>
+            <button type="button" data-act="left" aria-label="Sola"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <button type="button" data-act="right" aria-label="Sağa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+            <button type="button" data-act="walk" lang="tr">Yürü</button>
             <button type="button" data-act="flip">Flip</button>
             <button type="button" data-act="grab">Grab</button>
             <button type="button" data-act="grind">Grind</button>
-            <button type="button" data-act="special" aria-label="Özel numara">★</button>
+            <button type="button" data-act="special" aria-label="Özel numara"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg></button>
             <button type="button" data-act="jump">Ollie</button>
-            <button type="button" data-act="walk">Yürü</button>
           </div>
+          <button type="button" class="game__menubtn" aria-label="Menü" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+          <div class="game__menu" role="dialog" aria-label="Oyun menüsü" hidden>
+            <p class="game__menu-title">Durdu</p>
+            <button type="button" class="game__menu-go" data-m="resume">Devam et</button>
+            <div class="game__menu-row">
+              <span>Zorluk</span>
+              <div class="game__seg" role="group" aria-label="Zorluk">
+                <button type="button" data-m="easy">Kolay</button>
+                <button type="button" data-m="pro">Pro</button>
+              </div>
+            </div>
+            <div class="game__menu-grid">
+              <button type="button" data-m="rescue">Kurtar<small>takıldıysan</small></button>
+              <button type="button" data-m="board">Skor tablosu<small>herkese açık</small></button>
+              <button type="button" data-m="sound">Ses<small class="game__m-sound">açık</small></button>
+              <button type="button" data-m="music">Müzik<small class="game__m-music">açık</small></button>
+              <button type="button" data-m="next">Sonraki şarkı<small class="game__m-track">—</small></button>
+              <button type="button" data-m="help">Nasıl oynanır<small>kontroller</small></button>
+            </div>
+            <button type="button" class="game__menu-install" data-m="install" hidden>Ana ekrana ekle<small>tam ekran, daha akıcı</small></button>
+            <button type="button" class="game__menu-exit" data-m="exit">Oyundan çık</button>
+          </div>
+          <p class="game__track" aria-live="polite"></p>
           <p class="game__combo" lang="en"></p>
         </div>
         <p class="game__hint"></p>
@@ -248,6 +271,6 @@
 
   <script src="assets/js/main.js?v=2" defer></script>
   <script type="module" src="assets/js/hero3d.js?v=14"></script>
-  <script type="module" src="assets/js/skate3d.js?v=16"></script>
+  <script type="module" src="assets/js/skate3d.js?v=18"></script>
 </body>
 </html>
