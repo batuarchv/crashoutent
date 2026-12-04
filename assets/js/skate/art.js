@@ -270,3 +270,166 @@ export function glow(colour = '255,190,120') {
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   return c;
 }
+
+// ---------- street layer: tags, throw-ups, stickers and buffs, layered like a real wall ----------
+// A hand-style tag: illegible connected strokes with a slant, loops and an underline swoosh.
+export function tag(x, cx, cy, size, { colour = '#0c0b0b', seed = 1, letters = 5, width = 0 } = {}) {
+  const r = rng(seed);
+  x.save();
+  x.translate(cx, cy);
+  x.rotate((r() - 0.6) * 0.35);
+  x.transform(1, 0, -0.25 - r() * 0.2, 1, 0, 0);
+  x.strokeStyle = colour; x.lineCap = 'round'; x.lineJoin = 'round';
+  x.lineWidth = width || Math.max(1.2, size * (0.07 + r() * 0.05));
+  const w = size * 0.55;
+  let px = -letters * w / 2, py = 0;
+  x.beginPath(); x.moveTo(px, py);
+  for (let i = 0; i < letters; i++) {
+    const kind = r();
+    const top = -size * (0.45 + r() * 0.35), bot = size * (0.1 + r() * 0.15);
+    if (kind < 0.3) {                                    // tall stem with a loop
+      x.quadraticCurveTo(px + w * 0.1, top * 1.3, px + w * 0.35, top);
+      x.quadraticCurveTo(px + w * 0.6, top * 0.4, px + w * 0.2, py);
+    } else if (kind < 0.6) {                             // round bowl
+      x.bezierCurveTo(px + w * 0.9, py - size * 0.1, px + w * 0.9, top, px + w * 0.3, top * 0.8);
+      x.bezierCurveTo(px - w * 0.1, top * 0.4, px + w * 0.2, bot, px + w * 0.7, py);
+    } else if (kind < 0.8) {                             // zig
+      x.lineTo(px + w * 0.25, top); x.lineTo(px + w * 0.55, bot); x.lineTo(px + w * 0.8, top * 0.7);
+    } else {                                             // drop below the line
+      x.quadraticCurveTo(px + w * 0.3, bot * 2.5, px + w * 0.7, py - size * 0.05);
+    }
+    px += w * (0.75 + r() * 0.3); py += (r() - 0.5) * size * 0.1;
+    x.lineTo(px, py);
+  }
+  x.stroke();
+  // underline / crown swoosh and dots
+  x.lineWidth *= 0.8;
+  x.beginPath();
+  x.moveTo(-letters * w / 2 - w * 0.3, size * 0.32);
+  x.quadraticCurveTo(0, size * (0.55 + r() * 0.3), letters * w / 2 + w * 0.6, size * (0.05 - r() * 0.3));
+  x.stroke();
+  if (r() < 0.6) { x.beginPath(); x.arc(letters * w / 2 + w * 0.8, -size * 0.6, x.lineWidth * 0.8, 0, 7); x.fillStyle = colour; x.fill(); }
+  if (r() < 0.5) {                                       // a crown or a star
+    x.beginPath();
+    const sx = -letters * w / 2, sy = -size * 1.05;
+    x.moveTo(sx, sy); x.lineTo(sx + w * 0.2, sy - size * 0.35); x.lineTo(sx + w * 0.4, sy - size * 0.05); x.lineTo(sx + w * 0.6, sy - size * 0.4); x.lineTo(sx + w * 0.8, sy);
+    x.stroke();
+  }
+  x.restore();
+}
+// A throw-up: fat bubble letters with a thick outline, a fill and a shine, slightly rotated.
+export function throwUp(x, text, cx, cy, size, { fill = '#f1ece4', line = '#0c0b0b', shade = null, font = '"owners-xwide", "Arial Black", sans-serif', seed = 3, rot = 0 } = {}) {
+  const r = rng(seed);
+  x.save();
+  x.translate(cx, cy);
+  x.rotate(rot || (r() - 0.5) * 0.25);
+  x.transform(1, 0, -0.12, 1, 0, 0);
+  x.font = `800 ${size}px ${font}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineJoin = 'round';
+  // shadow block, outline, fill
+  x.lineWidth = size * 0.42; x.strokeStyle = shade || line; x.strokeText(text, size * 0.08, size * 0.08);
+  x.lineWidth = size * 0.36; x.strokeStyle = line; x.strokeText(text, 0, 0);
+  x.lineWidth = size * 0.24; x.strokeStyle = fill; x.strokeText(text, 0, 0);
+  x.fillStyle = fill; x.fillText(text, 0, 0);
+  // inner line work
+  x.lineWidth = Math.max(1, size * 0.03); x.strokeStyle = line; x.globalAlpha = 0.55; x.strokeText(text, 0, 0); x.globalAlpha = 1;
+  // shine dashes
+  x.strokeStyle = 'rgba(255,255,255,0.8)'; x.lineWidth = Math.max(1.5, size * 0.05); x.lineCap = 'round';
+  const wd = x.measureText(text).width;
+  for (let i = 0; i < 4; i++) { const sx = -wd / 2 + r() * wd; x.beginPath(); x.moveTo(sx, -size * 0.32); x.lineTo(sx + size * 0.12, -size * 0.38); x.stroke(); }
+  x.restore();
+}
+// A sticker slapped on the wall: a label with text or an image, a bit rotated, with a white border.
+export function sticker(x, cx, cy, w, h, { bg = '#f1ece4', fg = '#0c0b0b', text = '', img = null, font = '"owners-xwide", "Arial Black", sans-serif', seed = 5, border = '#f1ece4', round = false } = {}) {
+  const r = rng(seed);
+  x.save();
+  x.translate(cx, cy);
+  x.rotate((r() - 0.5) * 0.6);
+  x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(-w / 2 + 2, -h / 2 + 2, w, h);
+  x.fillStyle = border;
+  if (round) { x.beginPath(); x.arc(0, 0, w / 2 + 2, 0, 7); x.fill(); } else x.fillRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4);
+  x.fillStyle = bg;
+  if (round) { x.beginPath(); x.arc(0, 0, w / 2, 0, 7); x.fill(); } else x.fillRect(-w / 2, -h / 2, w, h);
+  if (img) {
+    const s = Math.min((w * 0.9) / img.width, (h * 0.9) / img.height);
+    x.drawImage(img, -img.width * s / 2, -img.height * s / 2, img.width * s, img.height * s);
+  }
+  if (text) {
+    x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+    let fs = h * 0.6; x.font = `800 ${fs}px ${font}`;
+    const m = x.measureText(text).width; if (m > w * 0.88) { fs *= (w * 0.88) / m; x.font = `800 ${fs}px ${font}`; }
+    x.fillText(text, 0, h * 0.03);
+  }
+  // peeled corner
+  if (r() < 0.5 && !round) { x.fillStyle = 'rgba(200,195,185,0.9)'; x.beginPath(); x.moveTo(w / 2, -h / 2); x.lineTo(w / 2 - w * 0.15, -h / 2); x.lineTo(w / 2, -h / 2 + h * 0.3); x.fill(); }
+  x.restore();
+}
+// paint-over patches where old pieces were buffed
+export function buff(x, cx, cy, w, h, colour = '#4a4744', seed = 9) {
+  const r = rng(seed);
+  x.save();
+  x.globalAlpha = 0.9;
+  x.fillStyle = colour;
+  x.beginPath();
+  x.moveTo(cx - w / 2, cy - h / 2 + r() * 6);
+  for (let i = 1; i <= 6; i++) x.lineTo(cx - w / 2 + (w * i) / 6, cy - h / 2 + (r() - 0.5) * 10);
+  for (let i = 1; i <= 4; i++) x.lineTo(cx + w / 2 + (r() - 0.5) * 12, cy - h / 2 + (h * i) / 4);
+  for (let i = 5; i >= 0; i--) x.lineTo(cx - w / 2 + (w * i) / 6, cy + h / 2 + (r() - 0.5) * 10);
+  x.closePath(); x.fill();
+  x.restore();
+}
+// a stencil / paste of an image with a spray outline (keeps the image's own colours)
+export function piece(x, img, cx, cy, size, { rot = 0, outline = '#f1ece4', seed = 2 } = {}) {
+  if (!img) return;
+  const s = size / Math.max(img.width, img.height), w = img.width * s, h = img.height * s;
+  const [t, tx] = canvas(Math.ceil(w + 24), Math.ceil(h + 24));
+  tx.drawImage(img, 12, 12, w, h);
+  const [o, ox] = canvas(t.width, t.height);
+  ox.drawImage(t, 0, 0); ox.globalCompositeOperation = 'source-in'; ox.fillStyle = outline; ox.fillRect(0, 0, o.width, o.height);
+  x.save();
+  x.translate(cx, cy); x.rotate(rot);
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; x.drawImage(o, -t.width / 2 + Math.cos(a) * 5, -t.height / 2 + Math.sin(a) * 5); }
+  x.drawImage(t, -t.width / 2, -t.height / 2);
+  x.restore();
+}
+export function drips(x, cx, cy, w, n, colour, seed = 4) {
+  const r = rng(seed);
+  x.fillStyle = colour;
+  for (let i = 0; i < n; i++) {
+    const px = cx - w / 2 + r() * w, len = 6 + r() * 28, wd = 1.5 + r() * 2.5;
+    x.fillRect(px, cy, wd, len); x.beginPath(); x.arc(px + wd / 2, cy + len, wd * 0.7, 0, 7); x.fill();
+  }
+}
+export function spray(x, cx, cy, rad, colour, alpha = 0.25) {
+  const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad);
+  g.addColorStop(0, colour); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.globalAlpha = alpha; x.fillStyle = g; x.fillRect(cx - rad, cy - rad, rad * 2, rad * 2); x.globalAlpha = 1;
+}
+export function blank(w, h) { return canvas(w, h); }
+
+// ramp surfaces: smooth trowelled concrete with panel joints, wheel marks and wax scuffs
+export function rampSurface(seed = 5) {
+  const c = concrete({ size: 128, base: [128, 124, 118], grain: 10, seed, joints: false, cracks: 1, stains: 2 });
+  const x = c.getContext('2d'), r = rng(seed + 3);
+  x.fillStyle = 'rgba(30,28,26,0.85)'; x.fillRect(0, 0, 128, 2); x.fillRect(0, 0, 2, 128);
+  x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(0, 2, 128, 1);
+  x.strokeStyle = 'rgba(15,14,13,0.35)'; x.lineWidth = 1;
+  for (let i = 0; i < 9; i++) {                              // black wheel marks
+    const y0 = r() * 128;
+    x.beginPath(); x.moveTo(r() * 30, y0); x.quadraticCurveTo(64, y0 + (r() - 0.5) * 60, 98 + r() * 30, y0 + (r() - 0.5) * 40); x.stroke();
+  }
+  x.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let i = 0; i < 4; i++) { x.beginPath(); x.ellipse(r() * 128, r() * 128, 10 + r() * 16, 3 + r() * 4, r() * 3, 0, 7); x.fill(); }
+  return c;
+}
+// steel skin for the sides of ramps, with rivets and paint
+export function rampSide(seed = 7) {
+  const [c, x] = canvas(128, 64);
+  const r = rng(seed);
+  x.fillStyle = '#3c3a38'; x.fillRect(0, 0, 128, 64);
+  for (let i = 0; i < 600; i++) { const v = 50 + r() * 20; x.fillStyle = `rgb(${v},${v - 2},${v - 4})`; x.fillRect(r() * 128, r() * 64, 1, 1); }
+  x.fillStyle = '#222'; x.fillRect(63, 0, 2, 64); x.fillRect(0, 0, 128, 2);
+  x.fillStyle = '#777';
+  for (let i = 4; i < 128; i += 12) { x.fillRect(i, 5, 2, 2); x.fillRect(i, 57, 2, 2); }
+  return c;
+}

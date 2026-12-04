@@ -17,7 +17,7 @@
 
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/yvq5ilh.css">
-  <link rel="stylesheet" href="assets/css/style.css?v=6">
+  <link rel="stylesheet" href="assets/css/style.css?v=7">
 
   <script type="importmap">
     { "imports": {
@@ -144,6 +144,13 @@
           <canvas class="game__canvas" tabindex="-1" aria-label="3D kaykay parkı: oklar ya da WASD ile sür, boşluk ile ollie"></canvas>
           <div class="game__special" aria-hidden="true"><i></i></div>
           <div class="game__balance" aria-hidden="true"><i></i></div>
+          <div class="game__opts">
+            <div class="game__mode" role="group" aria-label="Zorluk">
+              <button type="button" data-mode="easy" aria-pressed="true">Kolay</button>
+              <button type="button" data-mode="pro" aria-pressed="false">Pro</button>
+            </div>
+            <button type="button" class="game__rescue" title="Takıldıysan en yakın güvenli noktaya dön (R)">↺ Kurtar</button>
+          </div>
           <p class="game__msg" aria-live="polite"></p>
           <div class="game__pad" lang="en" hidden>
             <button type="button" data-act="left" aria-label="Sola">◀</button>
@@ -184,6 +191,6 @@
 
   <script src="assets/js/main.js?v=2" defer></script>
   <script type="module" src="assets/js/hero3d.js?v=12"></script>
-  <script type="module" src="assets/js/skate3d.js?v=4"></script>
+  <script type="module" src="assets/js/skate3d.js?v=5"></script>
 </body>
 </html>

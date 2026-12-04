@@ -285,6 +285,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .game__special { position: absolute; left: var(--pad); top: 14px; width: min(180px, 30vw); height: 6px; background: rgba(255, 255, 255, 0.12); pointer-events: none; }
 .game__special i { display: block; height: 100%; width: 0; background: #e2ddd3; transition: width 0.3s; }
 .game.is-special .game__special i { background: #ff5a1f; box-shadow: 0 0 12px #ff5a1f; }
+.game__opts { position: absolute; right: var(--pad); top: 10px; display: flex; gap: 8px; align-items: center; }
+.game__mode { display: flex; border: 1px solid var(--stroke); border-radius: 999px; overflow: hidden; }
+.game__opts button { font-family: var(--label); font-weight: 700; font-size: 12px; letter-spacing: 0.02em; padding: 7px 12px; background: rgba(0, 0, 0, 0.45); color: var(--muted); -webkit-tap-highlight-color: transparent; }
+.game__mode button[aria-pressed="true"] { background: var(--paper); color: #000; }
+.game__rescue { border: 1px solid var(--stroke); border-radius: 999px; color: var(--paper) !important; }
+.game__opts button:focus-visible { outline: 2px solid #ff5a1f; outline-offset: 2px; }
 .game__balance { position: absolute; left: 50%; top: 30%; width: 180px; height: 8px; margin-left: -90px; border: 1px solid rgba(255, 255, 255, 0.5); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
 .game__balance.is-on { opacity: 1; }
 .game__balance::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: rgba(255, 255, 255, 0.5); }

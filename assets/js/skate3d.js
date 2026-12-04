@@ -5,9 +5,10 @@
 // Rendered at a low resolution with simple materials, so it looks like an old console and stays light.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildPark, A } from './skate/park.js?v=1';
+import { buildPark, A } from './skate/park.js?v=2';
 import { buildRider } from './skate/rider.js?v=1';
-import * as art from './skate/art.js?v=1';
+import { buildSky } from './skate/sky.js?v=1';
+import * as art from './skate/art.js?v=2';
 
 const panel = document.getElementById('oyun');
 const canvas = panel?.querySelector('.game__canvas');
@@ -46,13 +47,24 @@ async function init() {
   const letterEls = [...panel.querySelectorAll('.game__letters b')];
   const coarse = matchMedia('(pointer: coarse)').matches;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  hintEl.textContent = coarse
-    ? '◀ ▶ dön · Ollie basılı tut, bırak · havada Flip, Grab, ◀ ▶ spin · Grind rayda, yerde manual · ◀ ▶ denge · ★ dolunca özel numara'
-    : '← → dön · ↑ it · boşluk basılı tut, bırak: ollie · J flip · K grab (basılı) · L grind / manual · Q özel · yön + tuş = başka numara · havada ← → spin';
   if (coarse) pad.hidden = false;
-  const PAD_HINT = 'kol: sol çubuk / yön tuşları dön, ↑ it · ✕ / A basılı tut, bırak: ollie · ▢ / X flip · ◯ / B grab (basılı) · △ / Y grind / manual · R2 / RT özel · yön + tuş = başka numara';
-  const keyHint = hintEl.textContent;
-  const showPadHint = () => { hintEl.textContent = [...(navigator.getGamepads?.() || [])].some(Boolean) ? PAD_HINT : keyHint; };
+  // two ways to play: Kolay (the game catches you, balances for you and throws in specials) and Pro
+  let easy = localStorage.getItem('co-skate3d-mode') !== 'pro';
+  const HINTS = {
+    easy: {
+      touch: '◀ ▶ dön · Ollie zıpla · havada Flip, Grab · raylara kendi kayar · ↺ takılırsan kurtarır',
+      keys: '← → dön · boşluk zıpla · havada J flip, K grab · raylara kendin oturursun, denge oyunda · R ya da ↺ takılınca kurtar',
+      pad: 'kol: sol çubuk dön · ✕ / A zıpla · ▢ / X flip · ◯ / B grab · raylara kendin oturursun · Select / View kurtar',
+    },
+    pro: {
+      touch: '◀ ▶ dön · Ollie basılı tut, bırak · havada Flip, Grab, ◀ ▶ spin · Grind rayda, yerde manual · ◀ ▶ denge · ★ dolunca özel numara',
+      keys: '← → dön · ↑ it · boşluk basılı tut, bırak: ollie · J flip · K grab (basılı) · L grind / manual · Q özel · yön + tuş = başka numara · havada ← → spin · R kurtar',
+      pad: 'kol: sol çubuk / yön tuşları dön, ↑ it · ✕ / A basılı tut, bırak: ollie · ▢ / X flip · ◯ / B grab (basılı) · △ / Y grind / manual · R2 / RT özel · Select / View kurtar',
+    },
+  };
+  const hasPad = () => [...(navigator.getGamepads?.() || [])].some(Boolean);
+  const showPadHint = () => { const h = HINTS[easy ? 'easy' : 'pro']; hintEl.textContent = hasPad() ? h.pad : coarse ? h.touch : h.keys; };
+  showPadHint();
   addEventListener('gamepadconnected', showPadHint);
   addEventListener('gamepaddisconnected', showPadHint);
 
@@ -75,6 +87,7 @@ async function init() {
 
   const park = await buildPark(scene, { anisotropy: 1 });
   const { H, hit, rails, letters, blobMat } = park;
+  const sky = await buildSky(scene).catch((err) => { console.warn(err); return null; });
 
   // ---------- the skater ----------
   const deckArt = (() => {
@@ -223,13 +236,17 @@ async function init() {
   let grind = null, man = null, manualArmed = false, grindWant = false, grindDir = 'none';
   let bailT = 0, pushing = false, pushPhase = 0;
   let tricks = [], used = new Map(), score = 0, special = 0, timeLeft = RUN_TIME, rollerT = 0, runT = 0, ending = false;
-  let best = Number(localStorage.getItem('co-skate3d-best') || 0);
+  const bestKey = () => (easy ? 'co-skate3d-best-easy' : 'co-skate3d-best');
+  let best = Number(localStorage.getItem(bestKey()) || 0);
+  let specialCd = 8, respawnT = 0, stuckT = 0;
+  const stuckAt = new THREE.Vector3();
   bestEl.textContent = best;
 
   function reset() {
     p.set(0, 0, 21); vel.set(0, 0, 0);
     heading = Math.PI; offset = 0; speed = 0; lastVy = 0;
-    mode = 'ground'; flip = grab = grind = man = null; manualArmed = grindWant = false; charge = -1;
+    mode = 'ground'; flip = grab = grind = man = null; manualArmed = grindWant = false; charge = -1; specialCd = 8; respawnT = 0;
+    best = Number(localStorage.getItem(bestKey()) || 0); bestEl.textContent = best;
     tricks = []; used = new Map(); score = 0; special = 0; timeLeft = RUN_TIME; ending = false;
     scoreEl.textContent = '0';
     rollerT = 18; runT = 0;
@@ -304,9 +321,14 @@ async function init() {
   // ---------- movement ----------
   const fwd = (h) => [Math.sin(h), Math.cos(h)];
   const keys = new Set(), touch = { left: false, right: false, up: false, down: false };
+  const SPECIALS = [
+    { kind: 'Double Kickflip', name: 'Crash Out', pts: 1500, dur: 0.66 },
+    { kind: '360 Flip', name: 'Bomb Drop 360', pts: 1200, dur: 0.6 },
+    { kind: 'Hardflip', name: 'Fuse Burner', pts: 1200, dur: 0.6 },
+  ];
   const KEYS = {
     left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-    jump: ['Space'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'],
+    jump: ['Space'], rescue: ['KeyR'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'],
   };
   const gp = {};                                         // what the controller holds right now
   const held = (a) => touch[a] || gp[a] || KEYS[a].some((c) => keys.has(c));
@@ -316,7 +338,7 @@ async function init() {
   function enterAir(vy) {
     if (mode === 'manual') endManual();
     const [fx, fz] = fwd(heading);
-    vel.set(fx * speed, vy, fz * speed);
+    vel.set(fx * speed, Math.min(vy, 12), fz * speed);
     mode = 'air'; airT = 0; spinAcc = 0; spinDir = 0; autoRot = 0; hopped = new Set();
     grindWant = held('grind');
     pushing = false;
@@ -369,11 +391,14 @@ async function init() {
     const steer = manual ? steerIn() * 0.25 : steerIn();
     steerNow += (steer - steerNow) * Math.min(1, dt * 10);
     heading += steerNow * TURN * dt * (manual ? 0.5 : 1);
-    const wantPush = !manual && (held('up') || (coarse && speed < CRUISE)) && speed < MAX;
+    const wantPush = !manual && (held('up') || ((coarse || easy) && speed < CRUISE)) && speed < MAX;
     pushing = wantPush && charge < 0;
     if (pushing) { speed = Math.min(MAX, speed + PUSH * dt); pushPhase += dt * 1.25; }
     if (held('down') && !coarse && !manual) speed = Math.max(0, speed - 14 * dt);
     speed = Math.max(0, speed - (manual ? 0.9 : 0.45) * dt);
+    // never inside a solid: if something put us below the surface, stand on it
+    const here = H(p.x, p.z);
+    if (here - p.y > 0.05) { p.y = here; lastVy = 0; }
     // gravity along the surface: the full downhill pull, so ramps carve you back down
     H(p.x, p.z);
     const groundEl = hit.el;
@@ -412,7 +437,13 @@ async function init() {
     const pathY = p.y + lastVy * dt;
     if (lastVy > 1.2 && pathY - nh > 0.08) { p.x = nx; p.z = nz; enterAir(lastVy); return; }   // off a kicker lip
     if (p.y - nh > 0.25) { p.x = nx; p.z = nz; enterAir(Math.min(0, lastVy)); return; }          // off a ledge
-    lastVy = (nh - p.y) / dt;
+    // a step up that the slope does not explain (the side of a kicker, a curb) is climbed, never launched off
+    const e2 = 0.12;
+    let hx = (H(nx + e2, nz) - H(nx - e2, nz)) / (2 * e2), hz = (H(nx, nz + e2) - H(nx, nz - e2)) / (2 * e2);
+    if (Math.hypot(hx, hz) > 4) { hx = 0; hz = 0; }
+    const rise = nh - p.y;
+    const expect = Math.max(0, Math.max(gx * fx + gz * fz, hx * fx + hz * fz)) * speed * dt;
+    lastVy = rise > expect + 0.025 ? expect / dt : clamp(rise / dt, -25, 14);
     p.set(nx, nh, nz);
     const v = [fx * speed, fz * speed];
     if (arenaClamp(v)) { heading = Math.atan2(v[0], v[1]); speed = Math.hypot(v[0], v[1]); }
@@ -450,7 +481,13 @@ async function init() {
       if (!b.alive || hopped.has(b)) continue;
       if (Math.hypot(p.x - b.g.position.x, p.z - b.g.position.z) < 1.2 && p.y - b.g.position.y >= CLEAR) { hopped.add(b); addTrick('Bomb Hop', 150); }
     }
-    if (vel.y < 0 && (grindWant || held('grind')) && tryGrind(prevY)) return;
+    // easy: a worked-out special now and then, only when there is air time to land it
+    if (easy && !flip && !grab && special >= 0 && specialCd <= 0 && airT > 0.04 && timeToLand() > 0.72) {
+      const sp = SPECIALS[Math.floor(Math.random() * SPECIALS.length)];
+      flip = { ...sp, t: 0, special: true };
+      specialCd = 12 + Math.random() * 10;
+    }
+    if (vel.y < 0 && (grindWant || held('grind') || easy) && tryGrind(prevY)) return;
     const h = H(p.x, p.z);
     const el = hit.el;
     if (p.y > h) return;
@@ -461,6 +498,7 @@ async function init() {
       const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl;
       const d = vel.x * gx + vel.z * gz;
       if (d > 0) { vel.x = (vel.x - 2 * d * gx) * 0.45; vel.z = (vel.z - 2 * d * gz) * 0.45; }
+      else { vel.x = 0; vel.z = 0; }                         // no clear way out: drop straight down
       return;
     }
     land(h, el);
@@ -472,7 +510,8 @@ async function init() {
     if (hv > 0.05) heading = Math.atan2(vel.x, vel.z);
     const rel = wrap(offset), fakie = Math.abs(rel) > Math.PI / 2;
     const err = fakie ? Math.PI - Math.abs(rel) : Math.abs(rel);
-    if (err > 0.6 || (flip && flip.t < 0.82) || (grab && grab.held && grab.t > 0.1)) { bail(flip?.special ? 'Crash out' : 'Bail'); return; }
+    if (!easy && (err > 0.6 || (flip && flip.t < 0.82) || (grab && grab.held && grab.t > 0.1))) { bail(flip?.special ? 'Crash out' : 'Bail'); return; }
+    if (grab) grab.held = false;                         // easy: the game finishes the trick for you
     if (flip) { addTrick(flip.name, flip.pts); flip = null; }
     endGrab();
     addSpin();
@@ -520,7 +559,18 @@ async function init() {
     return false;
   }
   // balance: the needle falls away from the middle faster the longer you hold it; ← → push it back
+  function timeToLand() {
+    const h0 = H(p.x, p.z);
+    return (vel.y + Math.sqrt(Math.max(0, vel.y * vel.y + 2 * G * (p.y - h0)))) / G;
+  }
   function balanceStep(o, dt, hard) {
+    if (easy) {                                            // the needle pulls itself back to the middle
+      o.bv += (o.b * 0.6 - o.b * 4 + (Math.random() - 0.5) * 0.8) * dt;
+      o.bv -= steerIn() * 3 * dt;
+      o.bv *= 1 - dt * 2;
+      o.b = clamp(o.b + o.bv * dt, -0.85, 0.85);
+      return false;
+    }
     o.bv += (o.b * (2.2 + o.t * hard) + (Math.random() - 0.5) * 2.4) * dt;
     o.bv -= steerIn() * 5.5 * dt;
     o.bv *= 1 - dt * 0.6;
@@ -584,6 +634,17 @@ async function init() {
   }
 
   function die(b) {
+    if (easy) {                                            // easy: blow up, lose the combo, carry on
+      b.alive = false;
+      scene.remove(b.g, b.ring);
+      rig.visible = false;
+      flip = grab = grind = man = null; tricks = []; used = new Map(); renderCombo();
+      balanceEl.classList.remove('is-on');
+      explode(new THREE.Vector3((p.x + b.g.position.x) / 2, p.y, (p.z + b.g.position.z) / 2));
+      mode = 'respawn'; respawnT = 1.6;
+      say('Crash out');
+      return;
+    }
     state = 'dead';
     b.alive = false;
     scene.remove(b.g, b.ring);
@@ -597,7 +658,7 @@ async function init() {
     setTimeout(() => { state = 'over'; say(coarse ? 'Dokun · tekrar' : 'Boşluk · tekrar', 0, 'tr'); panel.classList.remove('is-over'); }, 2200);
   }
   function saveBest() {
-    if (score > best) { best = score; localStorage.setItem('co-skate3d-best', best); bestEl.textContent = best; }
+    if (score > best) { best = score; localStorage.setItem(bestKey(), best); bestEl.textContent = best; }
   }
   function finish() {
     state = 'over';
@@ -619,7 +680,7 @@ async function init() {
         place(b);
         b.g.rotation.z = Math.sin(t * 7 + b.seed) * 0.1;
       }
-      if (state === 'run' && mode !== 'bail' && Math.hypot(p.x - b.x, p.z - b.z) < BOMB_R + BODY_R && p.y - b.g.position.y < CLEAR) die(b);
+      if (state === 'run' && mode !== 'bail' && mode !== 'respawn' && Math.hypot(p.x - b.x, p.z - b.z) < BOMB_R + BODY_R && p.y - b.g.position.y < CLEAR) die(b);
     }
   }
   function stepLetters() {
@@ -641,8 +702,16 @@ async function init() {
       else if (mode === 'air') stepAir(dt);
       else if (mode === 'grind') stepGrind(dt);
       else if (mode === 'manual') stepManual(dt);
+      else if (mode === 'respawn') { respawnT -= dt; if (respawnT <= 0) rescue(true); }
       else stepBail(dt);
       if (charge >= 0) charge += dt;
+      specialCd -= dt;
+      // watchdog: lost in space, flying forever or pushing against something without moving -> back to a safe spot
+      if (!Number.isFinite(p.x + p.y + p.z) || p.y > 30 || (mode === 'air' && airT > 5)) rescue();
+      if (mode === 'ground' && pushing) {
+        stuckT += dt;
+        if (stuckT > 2.5) { if (p.distanceTo(stuckAt) < 0.3) rescue(); stuckT = 0; stuckAt.copy(p); }
+      } else { stuckT = 0; stuckAt.copy(p); }
       stepLetters();
       rollerT -= dt;
       if (rollerT <= 0 && bombs.filter((b) => b.lane).length < 6) { addRoller(); rollerT = 18; }
@@ -656,8 +725,30 @@ async function init() {
     updateFx(dt);
   }
 
+  // ---------- rescue: back to the nearest open spot, away from bombs ----------
+  const SAFE = [[0, 21], [0, 14], [-8, 8], [8, 9], [14, 10], [-14, 0], [6, -12], [-8, -10], [16, -2], [-17, 21], [13, 22], [-4, 2], [-6, -20], [10, -20]];
+  function rescue(quiet = false) {
+    if (state !== 'run') return;
+    let bestD = Infinity, spot = SAFE[0];
+    for (const s2 of SAFE) {
+      if (bombs.some((b) => b.alive && Math.hypot(b.x - s2[0], b.z - s2[1]) < 3)) continue;
+      const d = Math.hypot(p.x - s2[0], p.z - s2[1]);
+      if (d < bestD) { bestD = d; spot = s2; }
+    }
+    p.set(spot[0], H(spot[0], spot[1]), spot[1]); vel.set(0, 0, 0);
+    heading = Math.atan2(-spot[0], -spot[1] || -1); camYaw = heading;
+    offset = 0; speed = 0; lastVy = 0; autoRot = 0; spinAcc = 0;
+    flip = grab = grind = man = null; manualArmed = false; charge = -1;
+    if (tricks.length) { tricks = []; used = new Map(); renderCombo(); }
+    mode = 'ground';
+    rig.visible = true;
+    stuckT = 0; stuckAt.copy(p);
+    if (!quiet) say('↺');
+  }
+
   // ---------- input ----------
   function press(a) {
+    if (a === 'rescue') { rescue(); return; }
     if (state === 'idle' || state === 'over') { if (a === 'jump') start(); return; }
     if (state !== 'run') return;
     const d = dirNow();
@@ -802,7 +893,7 @@ async function init() {
 
   // ---------- controller (standard mapping: PlayStation / Xbox / Switch Pro) ----------
   // ✕/A ollie, ▢/X flip, ◯/B grab, △/Y grind, R2/L2 special, Options/Start starts; stick or d-pad steers
-  const PAD_BTN = { jump: [0], grab: [1], flip: [2], grind: [3], special: [6, 7] };
+  const PAD_BTN = { jump: [0], grab: [1], flip: [2], grind: [3], special: [6, 7], rescue: [8] };
   const padWas = {};
   function pollPad() {
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
@@ -847,6 +938,8 @@ async function init() {
     }
     updateRig(dt, clock);
     updateCamera(dt);
+    sky?.update(dt, camera);
+    if (park.blade) park.blade.userData.hang.rotation.x = Math.sin(clock * 1.3) * 0.05;
     renderer.render(scene, camera);
     raf = visible ? requestAnimationFrame(frame) : 0;
   }
@@ -864,9 +957,25 @@ async function init() {
       set(x, z, h, sp) { p.set(x, H(x, z), z); heading = h; camYaw = h; speed = sp; mode = 'ground'; lastVy = 0; },
       special(v) { special = v; },
       view(v) { testView = v; },
+      sky(i) { sky?.force(i); },
       freeze(v) { if (v) state = 'idle'; },
     };
   }
+
+  // ---------- mode switch and rescue button ----------
+  const modeBtns = [...panel.querySelectorAll('[data-mode]')];
+  const markMode = () => modeBtns.forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.mode === 'easy') === easy)));
+  markMode();
+  modeBtns.forEach((btn) => btn.addEventListener('click', () => {
+    const want = btn.dataset.mode === 'easy';
+    if (want === easy) return;
+    easy = want;
+    localStorage.setItem('co-skate3d-mode', easy ? 'easy' : 'pro');
+    markMode(); showPadHint();
+    if (state !== 'dead') { state = 'idle'; reset(); say(coarse ? 'Dokun · başla' : 'Boşluk · başla', 0, 'tr'); }
+    btn.blur();
+  }));
+  panel.querySelector('.game__rescue')?.addEventListener('click', (e) => { rescue(); e.currentTarget.blur(); canvas.focus({ preventScroll: true }); });
 
   reset();
   resize();
