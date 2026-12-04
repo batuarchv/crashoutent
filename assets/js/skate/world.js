@@ -156,10 +156,13 @@ export function buildWorld(k) {
   flat(U[0], -9, U[2], -4, PIT, gravelMat);
   flat(30.7, -13.3, 60, -9, FLOOR, platformMat);
   const lip = new THREE.Mesh(new THREE.BoxGeometry(U[2] - U[0], 0.02, 0.45), yellow); lip.position.set((U[0] + U[2]) / 2, FLOOR + 0.012, -3.78); scene.add(lip);
-  plane(U[2] - U[0], FLOOR - PIT, lam({ color: '#3b3836' }), (U[0] + U[2]) / 2, (FLOOR + PIT) / 2, -4.0, 0);
+  // the pit walls between the gravel and each platform: concrete, lit a little, facing into the pit
+  // (the near wall used to face away from the pit, so from the tracks it was invisible)
+  const pitWallMat = lam({ map: (() => { const t = art.tex(art.concrete({ base: [82, 78, 72], seed: 48, grain: 18, stains: 5, cracks: 2 })); t.repeat.set((U[2] - U[0]) / 2, (FLOOR - PIT) / 2); return t; })(), emissive: '#141312' });
+  plane(U[2] - U[0], FLOOR - PIT, pitWallMat, (U[0] + U[2]) / 2, (FLOOR + PIT) / 2, -4.0, Math.PI);
   rails.push(railData(U[0] + 0.6, -4.02, U[2] - 0.6, -4.02, FLOOR, 'ledge'));     // grind the platform edge
   const lipB = lip.clone(); lipB.position.z = -9.22; scene.add(lipB);
-  plane(U[2] - U[0], FLOOR - PIT, lam({ color: '#3b3836' }), (U[0] + U[2]) / 2, (FLOOR + PIT) / 2, -9.0, 0);
+  plane(U[2] - U[0], FLOOR - PIT, pitWallMat, (U[0] + U[2]) / 2, (FLOOR + PIT) / 2, -9.0, 0);
   rails.push(railData(U[0] + 0.6, -8.98, U[2] - 0.6, -8.98, FLOOR, 'ledge'));     // and the far one
   kicker(52, -2.4, Math.PI, 2.6, 3.2, 1.1, FLOOR);                              // launch over the tracks to the far platform
   // track: two rails you can grind, sleepers under them

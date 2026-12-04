@@ -26,6 +26,11 @@ function roundelCanvas() {
   x.fillStyle = '#f1ece4'; x.font = `800 44px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
   const arc = (text, a0, a1, top) => {
     const n = text.length;
+    // each letter gets an equal share of the arc; squeeze the font until the widest one fits its share
+    const share = (Math.abs(a1 - a0) * (R - 45)) / n;
+    let fs = 44; x.font = `800 ${fs}px ${FONT}`;
+    const widest = Math.max(...[...text].map((ch) => x.measureText(ch).width * 0.78));
+    if (widest > share * 0.9) { fs = Math.floor(fs * share * 0.9 / widest); x.font = `800 ${fs}px ${FONT}`; }
     for (let i = 0; i < n; i++) {
       const a = a0 + ((a1 - a0) * (i + 0.5)) / n;
       x.save(); x.translate(cx + Math.cos(a) * (R - 45), cy + Math.sin(a) * (R - 45));
@@ -121,9 +126,16 @@ export function buildShopfront({ W0, M, lam, imgs }) {
   // a lit fascia over the storefront carries the name flat on the wall
   const [fsc, fsx] = art.blank(512, 48);
   fsx.fillStyle = '#0c0b0b'; fsx.fillRect(0, 0, 512, 48);
-  fsx.font = `800 26px ${FONT}`; fsx.textAlign = 'center'; fsx.textBaseline = 'middle'; fsx.fillStyle = '#f1ece4';
+  // name in the middle, the side lines only in the space it leaves (they used to run into it)
+  const fitF = (txt, px, maxW, w = 800) => { let f = px; fsx.font = `${w} ${f}px ${FONT}`; const m = fsx.measureText(txt).width; if (m > maxW) { f = Math.floor(px * maxW / m); fsx.font = `${w} ${f}px ${FONT}`; } return fsx.measureText(txt).width; };
+  fsx.textAlign = 'center'; fsx.textBaseline = 'middle'; fsx.fillStyle = '#f1ece4';
+  const nameW = fitF('TABAK//TRAFİK', 26, 300);
   fsx.fillText('TABAK//TRAFİK', 256, 25);
-  fsx.font = `700 11px ${FONT}`; fsx.fillStyle = '#c8191d'; fsx.fillText('PLAK · CD · MERCH', 82, 25); fsx.fillText('PLAK · CD · MERCH', 430, 25);
+  const side = (512 - nameW) / 2 - 28;                       // free width each side, with a gap
+  if (side > 60) {
+    fsx.fillStyle = '#c8191d'; fitF('PLAK · CD · MERCH', 11, side, 700);
+    fsx.fillText('PLAK · CD · MERCH', side / 2 + 8, 25); fsx.fillText('PLAK · CD · MERCH', 512 - side / 2 - 8, 25);
+  }
   plane(z1 - z0, (z1 - z0) * 48 / 512, new THREE.MeshBasicMaterial({ map: art.tex(fsc, { wrap: false, nearest: false }), fog: false, toneMapped: false }), 0.06, 3.95, (z0 + z1) / 2);
 
   // red awning over the storefront
@@ -164,7 +176,11 @@ export function buildShopfront({ W0, M, lam, imgs }) {
   };
   const words = (lines, colour = '#0c0b0b', size = 0.18) => (x0, y0, w, h) => {
     bx.fillStyle = colour; bx.textAlign = 'center'; bx.textBaseline = 'middle';
-    lines.forEach((t, i) => { bx.font = `800 ${Math.round(size * BP * (i ? 0.6 : 1))}px ${FONT}`; bx.fillText(t, x0 + w / 2, y0 + h * (0.3 + i * 0.22)); });
+    lines.forEach((t, i) => {
+      let f = Math.round(size * BP * (i ? 0.6 : 1)); bx.font = `800 ${f}px ${FONT}`;
+      const m = bx.measureText(t).width; if (m > w * 0.86) { f = Math.floor(f * w * 0.86 / m); bx.font = `800 ${f}px ${FONT}`; }
+      bx.fillText(t, x0 + w / 2, y0 + h * (0.3 + i * 0.22));
+    });
   };
   const cz = (z0 + z1) / 2;
   poster(cz, 1.95, 1.9, 1.9, img(cover, 0.0), '#111');                                    // the CRASH//OUT cover, big
@@ -186,6 +202,7 @@ export function buildShopfront({ W0, M, lam, imgs }) {
   // neon CRASH//OUT over the cover
   const [nc, nx] = art.blank(512, 96);
   nx.font = `800 58px ${FONT}`; nx.textAlign = 'center'; nx.textBaseline = 'middle';
+  { const m = nx.measureText('CRASH//OUT').width; if (m > 470) nx.font = `800 ${Math.floor(58 * 470 / m)}px ${FONT}`; }
   nx.shadowColor = '#ff2a1a'; nx.shadowBlur = 18; nx.fillStyle = '#ff8a70'; nx.fillText('CRASH//OUT', 256, 50); nx.fillText('CRASH//OUT', 256, 50);
   plane(2.6, 0.49, new THREE.MeshBasicMaterial({ map: art.tex(nc, { wrap: false, nearest: false }), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), -D + 0.05, 3.05, cz);
 
@@ -294,6 +311,7 @@ export function buildShopfront({ W0, M, lam, imgs }) {
   inside.position.set(-W0 - 2.6, 2.9, cz);
   const red = new THREE.PointLight(0xff3020, 14, 10, 1.4);
   red.position.set(-W0 + 2.2, 4.0, SZ);
+  deck.userData.dynamic = true;
   const spin = (dt) => { deck.rotation.y -= dt * 3.5; };
   return { shop, lights: [inside, red], spin, door: { x: -W0, z0, z1 } };
 }

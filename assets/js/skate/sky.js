@@ -206,7 +206,10 @@ export async function buildSky(scene, { city = [] } = {}) {
   function launch(f, camera, want) {
     f.ev = null; f.stage = 0; f.travel = 0;
     f.obj.rotation.set(0, 0, 0); if (f.name === 'blimp') f.obj.scale.setScalar(1);
-    const ev = want ?? (Math.random() < (f.name === 'glider' ? 0.35 : f.name === 'blimp' ? 0.3 : 0) ? true : null);
+    // crashes are rare treats: none in the first ~1.5 minutes, then at most one every 2.5-4 minutes
+    const canEv = evClock <= 0 && (f.name === 'glider' || f.name === 'blimp');
+    const ev = want ?? (canEv && Math.random() < 0.5 ? true : null);
+    if (ev) evClock = 150 + Math.random() * 90;
     if (ev && f.name === 'glider') {
       const b = targetBuilding(camera);
       if (b) {                                    // dive from high up, across the view, into the roof
@@ -243,6 +246,7 @@ export async function buildSky(scene, { city = [] } = {}) {
   }
 
   function update(dt, camera) {
+    evClock -= dt;
     t += dt;
     stepFx(dt);
     for (const f of flyers) {
@@ -291,6 +295,7 @@ export async function buildSky(scene, { city = [] } = {}) {
       if (f.t > f.dur) { f.obj.visible = false; f.on = false; f.wait = 3 + Math.random() * 5; }
     }
   }
+  let evClock = 90 + Math.random() * 40;
   const force = (i, ev) => { const f = flyers[i % flyers.length]; f.on = false; f.obj.visible = false; f.wait = 0; f.force = ev ? true : undefined; };
   const state = () => flyers.map((f) => [f.name, f.on, f.ev, f.stage, +f.t.toFixed(1), +f.dur.toFixed(1)]);
   return { update, force, state, set onBoom(fn) { onBoom = fn; } };

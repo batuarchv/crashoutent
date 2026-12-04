@@ -4,8 +4,8 @@
 // width, so the game can ask the height of the park at any point (H) without a physics engine.
 import * as THREE from 'three';
 import * as art from './art.js?v=2';
-import { buildShopfront } from './shopfront.js?v=2';
-import { buildWorld } from './world.js?v=4';
+import { buildShopfront } from './shopfront.js?v=3';
+import { buildWorld } from './world.js?v=5';
 
 export const A = 26;                       // arena half size (m)
 const IMG = 'assets/img/';
@@ -326,14 +326,23 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     // fresh tags over everything
     for (let i = 0; i < tags; i++) art.tag(x, r() * W, Y(lo + r() * (hi - lo)), (0.2 + r() * 0.5) * PPM, { colour: tagInk[Math.floor(r() * tagInk.length)], seed: seed * 13 + i, letters: 3 + Math.floor(r() * 5) });
     // sticker clusters at hand height
+    const placed = [];
     for (let k = 0; k < Math.max(1, Math.round(stickers / 6)); k++) {
       const cx = r() * W, cy = Y(Math.min(hi, Math.max(lo, 1.3 + r() * 0.8)));
       for (let i = 0; i < 6; i++) {
         const [bg, fg] = stickerBg[Math.floor(r() * stickerBg.length)];
-        const roundS = r() < 0.25;
-        const w = (roundS ? 0.28 : 0.3 + r() * 0.35) * PPM, h = (roundS ? 0.28 : 0.12 + r() * 0.12) * PPM;
-        if (r() < 0.3) art.sticker(x, cx + (r() - 0.5) * PPM, cy + (r() - 0.5) * PPM * 0.6, 0.32 * PPM, 0.32 * PPM, { img: r() < 0.5 && ttSign ? ttSign : mascots[Math.floor(r() * mascots.length)], bg: '#f1ece4', seed: seed + k * 9 + i, round: true });
-        else art.sticker(x, cx + (r() - 0.5) * PPM, cy + (r() - 0.5) * PPM * 0.6, w, h, { text: stickerTexts[Math.floor(r() * stickerTexts.length)], bg, fg, seed: seed + k * 9 + i, round: roundS });
+        const roundS = r() < 0.25, isImg = r() < 0.3;
+        const w = (isImg ? 0.32 : roundS ? 0.28 : 0.3 + r() * 0.35) * PPM, h = (isImg ? 0.32 : roundS ? 0.28 : 0.12 + r() * 0.12) * PPM;
+        // find a free spot in the cluster: stickers sit side by side instead of on top of each other
+        let sx = 0, sy = 0, ok = false;
+        for (let tries = 0; tries < 10 && !ok; tries++) {
+          sx = cx + (r() - 0.5) * PPM * 1.6; sy = cy + (r() - 0.5) * PPM * 0.8;
+          ok = placed.every((q) => Math.abs(q[0] - sx) > (q[2] + w) / 2 + 4 || Math.abs(q[1] - sy) > (q[3] + h) / 2 + 4);
+        }
+        if (!ok) continue;
+        placed.push([sx, sy, w * 1.15, h * 1.3]);
+        if (isImg) art.sticker(x, sx, sy, w, h, { img: r() < 0.5 && ttSign ? ttSign : mascots[Math.floor(r() * mascots.length)], bg: '#f1ece4', seed: seed + k * 9 + i, round: true });
+        else art.sticker(x, sx, sy, w, h, { text: stickerTexts[Math.floor(r() * stickerTexts.length)], bg, fg, seed: seed + k * 9 + i, round: roundS });
       }
     }
     return c;

@@ -5,15 +5,17 @@
 // Rendered at a low resolution with simple materials, so it looks like an old console and stays light.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildPark, A } from './skate/park.js?v=9';
+import { buildPark, A } from './skate/park.js?v=10';
 import { buildRider } from './skate/rider.js?v=3';
-import { buildSky } from './skate/sky.js?v=6';
+import { buildSky } from './skate/sky.js?v=7';
 import * as art from './skate/art.js?v=2';
 import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
 import { buildSfx } from './skate/sfx.js?v=3';
 import { buildMinimap } from './skate/minimap.js?v=1';
 import { buildRain } from './skate/weather.js?v=1';
 import { loadMissions, MISSIONS } from './skate/missions.js?v=4';
+import { batchStatic } from './skate/batch.js?v=1';
+import { buildSkyline } from './skate/skyline.js?v=1';
 import { buildBoard } from './skate/board.js?v=3';
 
 const panel = document.getElementById('oyun');
@@ -154,7 +156,7 @@ async function init() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x000000, 22, 62);
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 140);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 260);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;   // only the clay skater uses it
   scene.environmentIntensity = 0.55;
@@ -168,6 +170,8 @@ async function init() {
   const park = await buildPark(scene, { anisotropy: 1 });
   const { H, hit, blocked, ceil, inside, rails, letters, blobMat } = park;
   const world = park.world;
+  const batched = batchStatic(scene);                   // the static level: hundreds of meshes into a few dozen draws
+  const skyline = buildSkyline(scene);                  // the city on the horizon and its landmark towers
   const sky = await buildSky(scene, { city: park.city }).catch((err) => { console.warn(err); return null; });
   const rain = buildRain(scene);
   let wetNow = 0;                                        // 0 dry .. 1 soaked: less grip, a darker shinier street
@@ -558,7 +562,10 @@ async function init() {
     }
     [fx, fz] = fwd(heading);
     const nx = p.x + fx * speed * dt, nz = p.z + fz * speed * dt;
+    // the board's nose is ~0.4 m ahead of the feet: feel for walls there too, so it never sinks into one
+    const px0 = nx + fx * 0.38, pz0 = nz + fz * 0.38;
     if (blocked(nx, nz, p.y)) { bounce(nx, nz); return; }
+    if (speed > 0.3 && blocked(px0, pz0, p.y)) { bounce(px0, pz0); return; }
     const nh = H(nx, nz, p.y);
     for (const r of rails) {                                 // rails are solid when you roll into them
       if (r.kind !== 'rail') continue;
@@ -601,7 +608,8 @@ async function init() {
     const [fx, fz] = fwd(heading);
     const nx = p.x + fx * walkSp * dt, nz = p.z + fz * walkSp * dt;
     const ground = H(p.x, p.z, p.y + 0.05);
-    if (Math.abs(walkSp) > 0.01 && !blocked(nx, nz, p.y)) {
+    const dirW = Math.sign(walkSp) * 0.25;
+    if (Math.abs(walkSp) > 0.01 && !blocked(nx, nz, p.y) && !blocked(nx + fx * dirW, nz + fz * dirW, p.y)) {
       const nh = H(nx, nz, p.y + 0.5);                        // a curb or a stair is stepped up
       if (nh - p.y < 0.5 && !(ceil && ceil(nx, nz, nh) < nh + 1.7)) { p.x = nx; p.z = nz; walkPhase += Math.abs(walkSp) * dt * 1.5; }
       else walkSp *= 0.3;
@@ -1065,8 +1073,12 @@ async function init() {
     const [bx, bz] = fwd(heading + offset);
     let pitch = 0, roll = 0;
     if (mode === 'ground' || mode === 'manual') {
-      pitch = -Math.atan((H(p.x + bx * 0.4, p.z + bz * 0.4, p.y) - H(p.x - bx * 0.4, p.z - bz * 0.4, p.y)) / 0.8);
-      roll = Math.atan((H(p.x + bz * 0.3, p.z - bx * 0.3, p.y) - H(p.x - bz * 0.3, p.z + bx * 0.3, p.y)) / 0.6) - steerNow * Math.min(1, speed / 10) * 0.2;
+      // tilt with the surface under the board, but not across a step: a nose hanging over a ledge
+      // edge or a curb used to tip the board into the ground below (or into the block behind)
+      const h0 = H(p.x, p.z, p.y), el0 = hit.el;
+      const sH = (x, z) => { const h = H(x, z, p.y); return hit.el !== el0 && Math.abs(h - h0) > 0.12 ? h0 : h; };
+      pitch = -Math.atan((sH(p.x + bx * 0.4, p.z + bz * 0.4) - sH(p.x - bx * 0.4, p.z - bz * 0.4)) / 0.8);
+      roll = Math.atan((sH(p.x + bz * 0.3, p.z - bx * 0.3) - sH(p.x - bz * 0.3, p.z + bx * 0.3)) / 0.6) - steerNow * Math.min(1, speed / 10) * 0.2;
       if (mode === 'manual' && man) roll += man.b * 0.25;
     } else if (mode === 'grind') {
       roll = (grind?.b || 0) * 0.45;
@@ -1198,8 +1210,10 @@ async function init() {
   const fxAt = new THREE.Vector3(), fxDir = new THREE.Vector3();
   // one bad frame must never stop the game: log it once, put the skater somewhere safe, keep going
   let frameErr = 0;
+  let perfMs = 0;
   function frame(now) {
-    try { frameBody(now); } catch (err) {
+    const t0 = performance.now();
+    try { frameBody(now); perfMs += (performance.now() - t0 - perfMs) * 0.05; } catch (err) {
       if (!frameErr++) console.error(err);
       if (state === 'run') { mode = 'ground'; flip = grab = grind = man = null; try { rescue(true); } catch {} }
       last = now;
@@ -1221,6 +1235,7 @@ async function init() {
     updateRig(dt, clock);
     updateCamera(dt);
     sky?.update(dt, camera);
+    skyline.update(dt, camera);
     rain.update(dt, camera);
     extras(dt, clock);
     park.shop?.spin(dt);
@@ -1254,6 +1269,7 @@ async function init() {
       sky(i, ev) { if (i !== undefined) sky?.force(i, ev); return sky?.state(); },
       freeze(v) { if (v) state = 'idle'; },
       world, H, blocked,
+      info() { const r = renderer.info.render; let n = 0, m = 0; scene.traverse((o) => { n++; if (o.isMesh && o.visible) m++; }); return { batched, calls: r.calls, tris: r.triangles, objs: n, meshes: m, progs: renderer.info.programs.length, ms: perfMs }; },
     };
   }
 
@@ -1376,13 +1392,7 @@ async function init() {
     fmtTime,
   });
   $('.game__boardbtn').addEventListener('click', (e) => { e.currentTarget.blur(); if (state === 'board') board.close(); else if (state !== 'shop') board.open(); });
-  // ---------- mission arrow, the falling bonus, the minimap, the weather ----------
-  // a flat arrow over the head, tipped up a little towards the camera so it reads from behind
-  const arrowShape = new THREE.Shape([[0, 0.42], [0.3, 0.05], [0.11, 0.05], [0.11, -0.3], [-0.11, -0.3], [-0.11, 0.05], [-0.3, 0.05]].map(([x, y]) => new THREE.Vector2(x, y)));
-  const arrowInner = new THREE.Mesh(new THREE.ShapeGeometry(arrowShape).rotateX(Math.PI / 2 - 0.45), new THREE.MeshBasicMaterial({ color: '#ff5a1f', side: THREE.DoubleSide, fog: false, depthTest: false }));
-  arrowInner.renderOrder = 5;
-  const arrow = new THREE.Group(); arrow.add(arrowInner);
-  arrow.visible = false; scene.add(arrow);
+  // ---------- mission target, the falling bonus, the minimap, the weather ----------
   const tgt = new THREE.Vector3();
   const Z = world?.zones;
   const metroIn = [[36, 7, 0], [44, -36, 0]], metroOut = [[38, 7, -4.5], [44, -20, -4.5]];
@@ -1449,14 +1459,8 @@ async function init() {
         score += 1000; earn(1000); scoreEl.textContent = score; say('Bonus +1000', 1.2, 'tr'); sfx.play('buy');
       } else if (bonus.t > 45 || state === 'over') { bonus.on = false; bonusG.visible = false; }
     }
-    // mission arrow over the head
+    // the mission target only shows on the minimap
     const T = state === 'run' ? missionTarget() : null;
-    const dist = T ? Math.hypot(T.x - p.x, T.z - p.z) : 0;
-    arrow.visible = !!T && dist > 4 && state === 'run';
-    if (arrow.visible) {
-      arrow.position.set(p.x, p.y + 2.45 + Math.sin(t * 4) * 0.08, p.z);
-      arrow.rotation.set(0, Math.atan2(T.x - p.x, T.z - p.z), 0);
-    }
     // minimap, a few times a second
     panel.classList.toggle('is-run', state === 'run');
     if (map && (mapT -= dt) <= 0) { mapT = 0.08; map.draw(p, heading + offset, T, bonus.on ? bonus : null, t); }
