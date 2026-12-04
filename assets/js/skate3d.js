@@ -1,9 +1,9 @@
-// Crash Out — 3D skate park. The clay bomb head rides a board through a concrete park,
+// Crash Out — 3D skate park. The standing clay figure rides a board through a concrete park,
 // seen from a fixed third-person chase camera. Ollie, spin, flip and grind for skill points;
 // a trick combo is banked on a clean landing and lost on a bail. Touch a bomb and you blow up.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { addClay, loadMascot } from './mascot.js?v=1';
+import { addClay, loadMascot, RIDER } from './mascot.js?v=2';
 
 const panel = document.getElementById('oyun');
 const canvas = panel?.querySelector('.game__canvas');
@@ -291,17 +291,35 @@ async function init() {
     }
     shadowy(boardSpin);
   }
-  const { model: head, flame, flameCore } = await loadMascot();
+  // the standing figure, sideways on the board (regular stance: left foot forward), joints on its legs
+  const { model: fig, flame, flameCore } = await loadMascot(RIDER);
+  const J = {};
+  fig.traverse((o) => { J[o.name] = o; });
+  const FIG_H = 1.75;
   {
-    const box = new THREE.Box3().setFromObject(head);
-    const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
-    const k = 1.0 / size.y;                                   // the head stands 1 m tall
-    head.scale.setScalar(k);
-    head.position.set(-centre.x * k, -box.min.y * k, -centre.z * k);
-    headG.position.y = 0.14 * BS;
-    headG.add(shadowy(head));
+    const box = new THREE.Box3().setFromObject(fig);
+    fig.scale.setScalar(FIG_H / box.getSize(new THREE.Vector3()).y);
+    fig.rotation.y = -Math.PI / 2;
+    fig.position.y = 0.155 * BS;                              // soles on the deck
+    headG.add(shadowy(fig));
+  }
+  const HIP_Y = J.hips.position.y;
+  const L1 = J.shin_l.position.length(), L2 = J.foot_l.position.length();   // thigh and shin lengths
+  // crouch 0..1 bends the knees and keeps the soles on the deck; tuck pulls the knees up in the air
+  function pose(crouch, tuck, look) {
+    const k = 0.42 + 0.7 * crouch + 0.9 * tuck, a = 0.36;
+    for (const [s, sg] of [['l', 1], ['r', -1]]) {
+      J['thigh_' + s].rotation.set(-k / 2, 0, sg * a);
+      J['shin_' + s].rotation.set(k, 0, 0);
+      J['foot_' + s].rotation.set(-k / 2, 0, -sg * a);
+    }
+    const drop = (L1 + L2) * (1 - Math.cos(k / 2) * Math.cos(a));
+    J.hips.position.y = HIP_Y - drop;
+    J.torso.rotation.x = 0.12 + 0.22 * crouch + 0.2 * tuck;
+    J.head.rotation.set(-0.1 - 0.1 * crouch, look, 0);
   }
   const flameBase = flame ? 0.18 : 1, coreBase = flameCore ? flameCore.material.emissiveIntensity : 1;
+  let crouchNow = 0, tuckNow = 0;
 
   // ---------- explosion ----------
   const SH = 120;
@@ -721,13 +739,11 @@ async function init() {
     rig.position.copy(p);
     rig.rotation.y = heading + offset;
     squash += (0 - squash) * Math.min(1, dt * 9);
-    headG.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
     const [bx, bz] = fwd(heading + offset);
     let pitch = 0, roll = 0;
     if (mode === 'ground') {
       pitch = -Math.atan((H(p.x + bx * 0.4, p.z + bz * 0.4) - H(p.x - bx * 0.4, p.z - bz * 0.4)) / 0.8);
       roll = -steerNow * Math.min(1, speed / 10) * 0.28;
-      headG.position.y = 0.14 * BS + Math.abs(Math.sin(t * 9)) * 0.015 * Math.min(1, speed / 6);
     } else if (mode === 'air') {
       pitch = THREE.MathUtils.clamp(-vel.y * 0.025, -0.3, 0.3) * Math.cos(offset);
     } else if (mode === 'grind') {
@@ -738,6 +754,11 @@ async function init() {
     }
     lean.rotation.x += (pitch - lean.rotation.x) * Math.min(1, dt * 12);
     lean.rotation.z += (roll - lean.rotation.z) * Math.min(1, dt * 10);
+    const crouchT = (mode === 'grind' ? 0.45 : 0.15) + Math.max(0, squash) * 3 + (held('up') && mode === 'ground' ? 0.15 : 0);
+    const tuckT = mode === 'air' ? Math.min(1, airT * 5) * (vel.y > -4 ? 1 : 0.4) : 0;
+    crouchNow += (Math.min(1, crouchT) - crouchNow) * Math.min(1, dt * 12);
+    tuckNow += (tuckT - tuckNow) * Math.min(1, dt * 10);
+    pose(crouchNow, tuckNow, 1.15 - Math.min(1, Math.abs(steerNow)) * 0.15);
     boardSpin.rotation.z = flipping ? flipDir * TAU * ease(Math.min(1, flipT)) : 0;
     if (flame && !reduced) {
       const f = 1 + Math.sin(t * 13) * 0.12 + Math.sin(t * 21.7) * 0.08 + Math.sin(t * 5.3) * 0.06;
@@ -754,11 +775,11 @@ async function init() {
     const [fx, fz] = fwd(camYaw);
     const L = A - 0.6;
     camera.position.set(
-      THREE.MathUtils.clamp(p.x - fx * 6.4, -L, L),
-      camY + 3.0,
-      THREE.MathUtils.clamp(p.z - fz * 6.4, -L, L),
+      THREE.MathUtils.clamp(p.x - fx * 5.6, -L, L),
+      camY + 2.9,
+      THREE.MathUtils.clamp(p.z - fz * 5.6, -L, L),
     );
-    look.set(p.x + fx * 3.4, camY + 0.9, p.z + fz * 3.4);
+    look.set(p.x + fx * 3.4, camY + 1.15, p.z + fz * 3.4);
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.y += (Math.random() - 0.5) * shake;

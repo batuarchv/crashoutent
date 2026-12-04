@@ -42,9 +42,11 @@ normal = coBump(-vViewPosition, normal, coH);`);
   material.needsUpdate = true;
 }
 
-// The bomb head in its ushanka, every part re-skinned as matte clay.
-export async function loadMascot() {
-  const gltf = await new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO)).loadAsync(MODEL);
+// The bomb head in its ushanka (or the whole standing figure), every part re-skinned as matte clay.
+export const RIDER = 'assets/models/crashout_rider.glb?v=1';    // the standing figure (tools/mascot/build_rider.py)
+
+export async function loadMascot(url = MODEL) {
+  const gltf = await new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO)).loadAsync(url);
   const model = gltf.scene;
   let flame = null, flameCore = null;
   // Everything is matte clay: fully rough, almost no specular, so light rolls off softly with no hot spots.
