@@ -15,7 +15,7 @@ const section = document.querySelector('.hero');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 window.__co3d = true;
 
-const MODEL = 'assets/models/crashout_mascot.glb?v=7';   // Draco-compressed
+const MODEL = 'assets/models/crashout_mascot.glb?v=9';   // Draco-compressed
 const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 // rest pose: three-quarter view like the branding render
 const REST_Y = -0.42, REST_X = 0.06;
@@ -77,20 +77,24 @@ async function start() {
   const gltf = await new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO)).loadAsync(MODEL);
   const model = gltf.scene;
   let flame = null, flameCore = null;
+  const clayMat = (color, sheenColor) => {
+    const c = new THREE.MeshPhysicalMaterial({ color, roughness: 0.84, metalness: 0, specularIntensity: 0.4,
+      sheen: 0.18, sheenRoughness: 0.6, sheenColor: new THREE.Color(sheenColor) });
+    addGrain(c, 0.035, 300);
+    return c;
+  };
+  const clay = { felt: clayMat('#1434c4', '#5a78ff'), cuff: clayMat('#f43c02', '#ff8a50') };
   model.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material;
     if (o.name.startsWith('flame_core')) flameCore = o;
     else if (o.name.startsWith('flame')) flame = o;
     if (m.name === 'ink') { m.roughness = 0.78; addGrain(m, 0.05, 260); }
-    if (m.name === 'felt') {
-      // knitted wool: fully rough, with a strong soft sheen at grazing angles (velvet/fabric response)
-      const knit = new THREE.MeshPhysicalMaterial({ name: 'felt', color: '#ad2016', roughness: 1.0, metalness: 0,
-        sheen: 0.8, sheenRoughness: 0.8, sheenColor: new THREE.Color('#e8442c'), specularIntensity: 0.15 });
-      addGrain(knit, 0.1, 340);
-      o.material = knit;
+    if (m.name === 'felt' || m.name === 'cuff') {
+      // clay, not cloth: a soft broad highlight, fully matte, only a breath of sheen at the rims
+      o.material = clay[m.name];
     }
-    if (m.name === 'flame') { m.color.set('#e2380a'); m.emissive.set('#ff3a00'); m.emissiveIntensity = 0.75; }
+    if (m.name === 'flame') { m.color.set('#ff3a00'); m.emissive.set('#ff2600'); m.emissiveIntensity = 0.3; m.roughness = 0.7; }
     if (m.name === 'flame_core') { m.color.set('#ffc23a'); m.emissive.set('#ffb21f'); m.emissiveIntensity = 1.3; }
     if (m.name === 'rope' || m.name === 'rope_dark') addGrain(m, 0.08, 520);
     if (m.name === 'eye' || m.name === 'teeth') { m.roughness = 0.6; addGrain(m, 0.025, 300); }
@@ -144,7 +148,7 @@ async function start() {
 
   const outQuint = (t) => 1 - Math.pow(1 - t, 5);
   const t0 = performance.now();
-  const flameBase = { outer: flame ? flame.material.emissiveIntensity : 1, core: flameCore ? flameCore.material.emissiveIntensity : 1 };
+  const flameBase = { outer: flame ? 0.3 : 1, core: flameCore ? flameCore.material.emissiveIntensity : 1 };
 
   function frame(now) {
     const t = (now - t0) / 1000;

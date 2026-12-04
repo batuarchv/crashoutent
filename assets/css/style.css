@@ -8,6 +8,7 @@
   --muted: #7d7d7d;
   --line: rgba(221, 221, 221, 0.14);
   --flame: #cc3300;
+  --stroke: var(--flame);   /* outlines and rules are drawn in the Crash Out red */
 
   --font: "Outfit", "Helvetica Neue", Arial, sans-serif;
   --label: "Archivo", "Helvetica Neue", Arial, sans-serif; /* the logo's "entertainment" font */
@@ -31,14 +32,14 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
-::selection { background: var(--paper); color: #000; }
+::selection { background: var(--flame); color: var(--paper); }
 /* no text selection or image dragging anywhere on the site */
 html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 img, svg, canvas { -webkit-user-drag: none; user-drag: none; }
 input { -webkit-user-select: text; user-select: text; }
 
 a { color: inherit; text-decoration: none; }
-a:focus-visible, button:focus-visible { outline: 2px solid var(--paper); outline-offset: 4px; border-radius: 4px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--stroke); outline-offset: 4px; border-radius: 4px; }
 img, svg { display: block; max-width: 100%; height: auto; }
 h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
@@ -78,11 +79,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .nav__links .nav__cta {
   color: var(--paper);
   padding: 7px 14px;
-  border: 1px solid var(--paper);
+  border: 1px solid var(--stroke);
   border-radius: 999px;
   transition: background 0.2s, color 0.2s;
 }
-.nav__links .nav__cta:hover, .nav__links .nav__cta.is-on { background: var(--paper); color: #000; }
+.nav__links .nav__cta:hover, .nav__links .nav__cta.is-on { background: var(--stroke); color: var(--paper); }
 
 /* section dots */
 .dots {
@@ -101,7 +102,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   transition: background 0.3s, transform 0.3s var(--ease);
 }
 .dots a:hover { background: var(--muted); }
-.dots a.is-on { background: var(--paper); transform: scale(1.3); }
+.dots a.is-on { background: var(--stroke); transform: scale(1.3); }
 
 /* ---------- 1. 3D icon ---------- */
 .hero { padding: 0; place-content: stretch; }
@@ -115,7 +116,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   bottom: 32px;
   width: 1px;
   height: 44px;
-  background: linear-gradient(var(--paper), transparent);
+  background: linear-gradient(var(--stroke), transparent);
   transform-origin: top;
   animation: cue 2.4s var(--ease) infinite;
 }
@@ -142,7 +143,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .news__row {
   display: flex;
   align-items: center;
-  border-bottom: 1px solid var(--paper);
+  border-bottom: 1px solid var(--stroke);
   transition: border-color 0.2s;
 }
 .news__row input {
@@ -165,7 +166,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   transition: opacity 0.2s;
 }
 .news__row button:hover { opacity: 0.6; }
-.news.is-error .news__row { border-color: var(--flame); }
+.news.is-error .news__row { border-color: var(--flame); box-shadow: 0 1px 0 var(--flame); }
 .news.is-busy .news__row button { opacity: 0.35; pointer-events: none; }
 .news__hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .news__status { min-height: 1.4em; font-size: 15px; color: var(--paper); }
@@ -201,11 +202,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   margin-top: 10px;
   padding: 13px 22px;
   border-radius: 999px;
-  border: 1px solid var(--paper);
+  border: 1px solid var(--stroke);
   font-size: 15px;
   transition: background 0.2s, color 0.2s;
 }
-.btn:hover { background: var(--paper); color: #000; }
+.btn:hover { background: var(--stroke); color: var(--paper); }
 
 /* ---------- 4. what we do ---------- */
 .work__list { display: grid; gap: clamp(4px, 1vw, 12px); text-align: center; }
