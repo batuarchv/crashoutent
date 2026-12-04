@@ -15,7 +15,7 @@ import { buildMinimap } from './skate/minimap.js?v=1';
 import { buildRain } from './skate/weather.js?v=1';
 import { loadMissions, MISSIONS } from './skate/missions.js?v=4';
 import { batchStatic } from './skate/batch.js?v=1';
-import { buildSkyline } from './skate/skyline.js?v=1';
+import { buildSkyline } from './skate/skyline.js?v=2';
 import { buildBoard } from './skate/board.js?v=3';
 
 const panel = document.getElementById('oyun');

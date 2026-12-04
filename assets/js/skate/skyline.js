@@ -17,7 +17,7 @@ function bandCanvas() {
   const r = rng(808);
   // a low haze of city light along the horizon
   const haze = x.createLinearGradient(0, H, 0, H * 0.35);
-  haze.addColorStop(0, 'rgba(70,40,30,0.55)'); haze.addColorStop(0.5, 'rgba(40,26,30,0.25)'); haze.addColorStop(1, 'rgba(0,0,0,0)');
+  haze.addColorStop(0, 'rgba(110,60,40,0.7)'); haze.addColorStop(0.5, 'rgba(60,34,40,0.35)'); haze.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = haze; x.fillRect(0, 0, W, H);
   const windows = (bx, top, w, lit, cols) => {
     for (let y = top + 6; y < H - 4; y += 9) for (let xx = bx + 3; xx < bx + w - 4; xx += 7) {
@@ -35,9 +35,9 @@ function bandCanvas() {
     }
   };
   // far: low, dim, close together
-  blocks(70, 190, 30, 90, '#0d0d12', 0.08, ['rgba(233,179,106,0.55)', 'rgba(159,180,255,0.45)']);
+  blocks(150, 320, 30, 90, '#14141c', 0.16, ['rgba(233,179,106,0.7)', 'rgba(159,180,255,0.6)']);
   // landmarks painted into the far layer
-  const sil = '#0b0b10', lamp = '#ffcf7a';
+  const sil = '#101016', lamp = '#ffcf7a';
   const dome = (cx, base, R, mins = 2, minH = 150) => {         // a mosque: a big dome, half domes, minarets
     x.fillStyle = sil;
     x.beginPath(); x.arc(cx, base - 40, R, Math.PI, 0); x.fill(); x.fillRect(cx - R * 1.6, base - 40, R * 3.2, 40);
@@ -79,7 +79,7 @@ function bandCanvas() {
   dome(3250, H, 46, 2, 140);
   tall(3700, H, 26, 240);
   // near: taller and darker, more lit windows, in front of everything painted so far
-  blocks(30, 120, 50, 140, '#060608', 0.12, ['#e9b36a', '#e9b36a', '#9fb4ff', '#f1ece4']);
+  blocks(110, 250, 50, 140, '#0b0b10', 0.22, ['#e9b36a', '#e9b36a', '#9fb4ff', '#f1ece4']);
   return c;
 }
 
@@ -208,7 +208,7 @@ export function buildSkyline(scene) {
 
   return {
     update(dt, camera) {
-      band.position.set(camera.position.x, HB / 2 - 10, camera.position.z);
+      band.position.set(camera.position.x, HB / 2 - 2, camera.position.z);
       wheel.spin(dt);
     },
   };
