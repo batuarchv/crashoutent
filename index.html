@@ -17,7 +17,7 @@
 
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/yvq5ilh.css">
-  <link rel="stylesheet" href="assets/css/style.css?v=9">
+  <link rel="stylesheet" href="assets/css/style.css?v=10">
 
   <script type="importmap">
     { "imports": {
@@ -164,14 +164,16 @@
               </div>
             </div>
             <ol class="game__rows"></ol>
-            <form class="game__submit" hidden>
+            <form class="game__submit" hidden novalidate>
               <p class="game__submit-score"></p>
               <label><span>Takma ad</span><input name="nick" maxlength="16" autocomplete="nickname" spellcheck="false" required></label>
+              <label><span>E-posta</span><input name="mail" type="email" inputmode="email" autocomplete="email" spellcheck="false" required></label>
+              <p class="game__submit-legal">E-postan tabloda görünmez; Crash Out bültenine kaydedilir. İstediğin an çıkabilirsin.</p>
               <button type="submit">Gönder</button>
             </form>
             <p class="game__store-note game__board-note" aria-live="polite"></p>
             <div class="game__store-foot">
-              <span class="game__board-hint">Skorlar herkese açık · takma ad kullan</span>
+              <span class="game__board-hint">Takma ad ve skor herkese açık</span>
               <button type="button" class="game__board-close">Kapat</button>
             </div>
           </div>
@@ -234,6 +236,6 @@
 
   <script src="assets/js/main.js?v=2" defer></script>
   <script type="module" src="assets/js/hero3d.js?v=12"></script>
-  <script type="module" src="assets/js/skate3d.js?v=10"></script>
+  <script type="module" src="assets/js/skate3d.js?v=11"></script>
 </body>
 </html>

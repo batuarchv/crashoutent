@@ -369,10 +369,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .game__rows .u { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
 .game__rows .empty { display: block; color: var(--muted); }
 .game__rows .empty::before { content: none; }
-.game__submit { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; padding-top: 10px; border-top: 1px solid var(--line); }
+.game__submit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; padding-top: 10px; border-top: 1px solid var(--line); }
+.game__submit-legal { grid-column: 1 / -1; font-family: var(--label); font-size: 11px; line-height: 1.4; color: var(--muted); }
+.game__submit button { grid-column: 1 / -1; justify-self: end; }
 .game__submit-score { grid-column: 1 / -1; font-family: var(--label); font-size: 13px; color: #f1ece4; }
-.game__submit label { display: grid; gap: 4px; font-family: var(--label); font-size: 11px; color: var(--muted); }
-.game__submit input { font: 700 14px var(--label); color: #f1ece4; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+.game__submit label { display: grid; gap: 4px; min-width: 0; font-family: var(--label); font-size: 11px; color: var(--muted); }
+.game__submit input { width: 100%; min-width: 0; box-sizing: border-box; font: 700 14px var(--label); color: #f1ece4; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
 .game__submit input:focus { outline: none; border-color: #f1ece4; }
 .game__submit button { font-family: var(--label); font-weight: 700; font-size: 13px; padding: 10px 16px; border-radius: 999px; background: #c8191d; color: #f1ece4; }
 .game__submit button:disabled { opacity: 0.5; }

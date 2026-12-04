@@ -4,7 +4,10 @@
 const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScyb5EKL11tqxGb2d0Eb00bpmTfSBedY3UPeAJptcKht2-Zhg/formResponse';
 const ENTRY = { nick: 'entry.519810729', score: 'entry.645205969', up: 'entry.1012390276', mode: 'entry.592436685' };
 const CSV = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTF-_j_xL0jznrUKNCAuCxusD6RNeu4XKn1ipu5oJhQxuNr7cV0GFh3DZrDHYYFxjfydGBH0Rlrl8bm/pub?output=csv';
-const NICK_KEY = 'co-skate3d-nick', SENT_KEY = 'co-skate3d-sent';
+const NICK_KEY = 'co-skate3d-nick', SENT_KEY = 'co-skate3d-sent', MAIL_KEY = 'co-skate3d-mail';
+// the site's newsletter form: the address goes there and never into the public score sheet
+const NEWS = 'https://docs.google.com/forms/d/e/1FAIpQLSfABCB4MkgnIlabi3_ayjo8Ag44yemJYLarTpB5lGS5A8LDbQ/formResponse', NEWS_ENTRY = 'entry.649034519';
+const validMail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 const MAX_SCORE = 50000000;
 
 export const boardReady = () => Boolean(FORM && CSV && ENTRY.nick);
@@ -30,11 +33,12 @@ const cleanNick = (s) => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '')
 export function buildBoard(panel, game) {
   const el = panel.querySelector('.game__board');
   const rowsEl = el.querySelector('.game__rows'), note = el.querySelector('.game__board-note');
-  const form = el.querySelector('.game__submit'), input = form.querySelector('input'), scoreLine = form.querySelector('.game__submit-score');
+  const form = el.querySelector('.game__submit'), input = form.querySelector('[name=nick]'), mailIn = form.querySelector('[name=mail]'), scoreLine = form.querySelector('.game__submit-score');
   const tabs = [...el.querySelectorAll('[data-bm]')];
   let mode = 'easy', cache = null, cacheAt = 0, mine = null, sent = {};
   try { sent = JSON.parse(localStorage.getItem(SENT_KEY) || '{}'); } catch { sent = {}; }
   input.value = localStorage.getItem(NICK_KEY) || '';
+  mailIn.value = localStorage.getItem(MAIL_KEY) || '';
 
   async function load(force) {
     if (!boardReady()) return [];
@@ -92,14 +96,20 @@ export function buildBoard(panel, game) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const nick = cleanNick(input.value);
-    if (nick.length < 2) { note.textContent = 'En az 2 harflik bir takma ad yaz.'; return; }
-    localStorage.setItem(NICK_KEY, nick);
+    const mail = mailIn.value.trim();
+    if (nick.length < 2) { note.textContent = 'En az 2 harflik bir takma ad yaz.'; input.focus(); return; }
+    if (!validMail(mail)) { note.textContent = 'Geçerli bir e-posta yaz.'; mailIn.focus(); return; }
+    localStorage.setItem(NICK_KEY, nick); localStorage.setItem(MAIL_KEY, mail);
     const btn = form.querySelector('button'); btn.disabled = true;
     const body = new URLSearchParams({ [ENTRY.nick]: nick, [ENTRY.score]: String(mine.score), [ENTRY.up]: String(Math.floor(mine.up)), [ENTRY.mode]: mine.mode });
     try {
       await fetch(FORM, { method: 'POST', mode: 'no-cors', body });   // Google Forms answers without CORS headers
+      if (localStorage.getItem('co-news-mail') !== mail) {              // sign up once per address
+        await fetch(NEWS, { method: 'POST', mode: 'no-cors', body: new URLSearchParams({ [NEWS_ENTRY]: mail }) });
+        localStorage.setItem('co-news-mail', mail); localStorage.setItem('co-news', '1');
+      }
       sent[mine.mode] = mine.score; localStorage.setItem(SENT_KEY, JSON.stringify(sent));
-      note.textContent = 'Gönderildi. Tablo birkaç saniyede güncellenir.';
+      note.textContent = 'Gönderildi, bültene de eklendin. Tablo birkaç saniyede güncellenir.';
       form.hidden = true;
       // show it straight away, then read the sheet again
       if (cache) { cache = cache.filter((r) => !(r.mode === mine.mode && r.nick.toLowerCase() === nick.toLowerCase() && r.score < mine.score)); if (!cache.some((r) => r.mode === mine.mode && r.nick.toLowerCase() === nick.toLowerCase())) cache.push({ nick, score: mine.score, up: mine.up, mode: mine.mode }); cache.sort((a, b) => b.score - a.score); }
