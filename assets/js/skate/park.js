@@ -4,7 +4,7 @@
 // width, so the game can ask the height of the park at any point (H) without a physics engine.
 import * as THREE from 'three';
 import * as art from './art.js?v=2';
-import { buildShopfront } from './shopfront.js?v=1';
+import { buildShopfront } from './shopfront.js?v=2';
 
 export const A = 26;                       // arena half size (m)
 const IMG = 'assets/img/';

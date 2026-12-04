@@ -11,11 +11,12 @@ export const SHOP = { z0: -5.5, z1: 4.5, depth: 5.6, h: 6.2, half: 7.5 };   // t
 
 // the roundel, drawn clean and then roughed up so it reads like the tufted sign in the film
 function roundelCanvas() {
-  const W = 1024, Hh = 400;
+  const W = 768, Hh = 400;
   const [c0, x] = art.blank(W, Hh);
-  const cx = 640, cy = 200, R = 178;
-  // long bar through the ring, longer to the left
-  const bar = () => { x.beginPath(); x.rect(18, cy - 30, cx + R + 40 - 18, 58); };
+  const cx = 384, cy = 200, R = 178;
+  // the bar through the ring, a little past it on both sides like the logo
+  const BL = cx - R - 70, BR = cx + R + 70;
+  const bar = () => { x.beginPath(); x.rect(BL, cy - 30, BR - BL, 58); };
   // ring
   x.fillStyle = '#f1ece4'; x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.fill();
   x.fillStyle = '#c8191d'; x.beginPath(); x.arc(cx, cy, R - 16, 0, Math.PI * 2); x.fill();
@@ -35,7 +36,7 @@ function roundelCanvas() {
   arc('TABAK', -Math.PI * 0.86, -Math.PI * 0.14, true);
   arc('TRAFIK', Math.PI * 0.88, Math.PI * 0.12, false);
   // the bar sits over the ring with a darker underside
-  x.fillStyle = '#c9c3b8'; x.fillRect(18, cy + 18, cx + R + 22, 12);
+  x.fillStyle = '#c9c3b8'; x.fillRect(BL, cy + 18, BR - BL, 12);
   bar(); x.fillStyle = '#f1ece4'; x.fill();
   // tufting: every pixel samples a little to the side and gets a speckled tone
   const src = x.getImageData(0, 0, W, Hh), [c1, y] = art.blank(W, Hh), out = y.createImageData(W, Hh);
@@ -92,19 +93,38 @@ export function buildShopfront({ W0, M, lam, imgs }) {
   const facade = plane(2 * HZ, SH, lam({ map: art.tex(fc, { wrap: false }), alphaTest: 0.5 }), 0.02, SH / 2, 0);
   facade.material.side = THREE.FrontSide;
 
-  // ---------- the roundel on the facade ----------
-  const { sign, clean } = roundelCanvas();
-  const SW = 7.4, SHh = SW * 400 / 1024, SZ = -0.5, SY = 4.65;
+  // ---------- the roundel: a blade sign standing out from the wall, readable from both sides ----------
+  // Passing along the shop you see it side-on like a real shop sign; each face reads the right way.
+  const { sign } = roundelCanvas();
+  const SW = 3.9, SHh = SW * 400 / 768, SZ = z1 + 1.5, SY = 4.75;
   const signTex = art.tex(sign, { wrap: false, nearest: false });
-  plane(SW, SHh, new THREE.MeshBasicMaterial({ map: signTex, alphaTest: 0.5, fog: false, toneMapped: false }), 0.2, SY, SZ);
-  // the depth of the letters box, and the red glow it throws on the wall
-  const back = plane(SW, SHh, new THREE.MeshBasicMaterial({ map: signTex, alphaTest: 0.5, color: '#1a0605' }), 0.07, SY - 0.06, SZ + 0.04);
-  back.scale.setScalar(1.01);
-  const [gc, gx] = art.blank(512, 256);
-  gx.filter = 'blur(14px)'; gx.drawImage(clean, 24, 34, 464, 181); gx.filter = 'none';
-  gx.globalCompositeOperation = 'source-in'; gx.fillStyle = '#ff2a1a'; gx.fillRect(0, 0, 512, 256);
-  const glow = plane(SW * 1.16, SW * 1.16 / 2, new THREE.MeshBasicMaterial({ map: art.tex(gc, { wrap: false, nearest: false }), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.85, fog: false }), 0.04, SY - 0.22, SZ);
-  glow.renderOrder = 1;
+  const blade = new THREE.Group();
+  blade.position.set(0.25 + SW / 2, SY, SZ);
+  const face = (zz, ry, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(SW, SHh), mat); m.position.z = zz; m.rotation.y = ry; blade.add(m); return m; };
+  const faceMat = new THREE.MeshBasicMaterial({ map: signTex, alphaTest: 0.5, fog: false, toneMapped: false });
+  face(0.09, 0, faceMat);                         // seen from +z
+  face(-0.09, Math.PI, faceMat);                  // seen from -z, mirrored back so it reads right
+  // thickness: dark layers between the faces, lit red along the bottom edge like the film
+  const coreMat = new THREE.MeshBasicMaterial({ map: signTex, alphaTest: 0.5, color: '#2a0a08', side: THREE.DoubleSide });
+  for (let k = -3; k <= 3; k++) { const m = face(k * 0.025, 0, coreMat); m.position.y = -0.015; }
+  // bracket: a steel arm into the wall and two short rods
+  const steelB = lam({ color: '#2b2827' });
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(SW + 0.3, 0.07, 0.07), steelB); arm.position.set(-0.1, SHh / 2 + 0.25, 0);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.9, 0.5), steelB); plate.position.set(-SW / 2 - 0.25, 0.3, 0);
+  blade.add(arm, plate);
+  for (const xx of [-0.9, 0.9]) { const rod = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.42, 0.03), steelB); rod.position.set(xx, SHh / 2 + 0.05, 0); blade.add(rod); }
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.tex(art.glow('255,42,26'), { wrap: false, nearest: false }), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.55, fog: false }));
+  halo.scale.set(SW * 1.25, SW * 0.85, 1); halo.position.y = -0.25;
+  blade.add(halo);
+  shop.add(blade);
+
+  // a lit fascia over the storefront carries the name flat on the wall
+  const [fsc, fsx] = art.blank(512, 48);
+  fsx.fillStyle = '#0c0b0b'; fsx.fillRect(0, 0, 512, 48);
+  fsx.font = `800 26px ${FONT}`; fsx.textAlign = 'center'; fsx.textBaseline = 'middle'; fsx.fillStyle = '#f1ece4';
+  fsx.fillText('TABAK//TRAFİK', 256, 25);
+  fsx.font = `700 11px ${FONT}`; fsx.fillStyle = '#c8191d'; fsx.fillText('PLAK · CD · MERCH', 82, 25); fsx.fillText('PLAK · CD · MERCH', 430, 25);
+  plane(z1 - z0, (z1 - z0) * 48 / 512, new THREE.MeshBasicMaterial({ map: art.tex(fsc, { wrap: false, nearest: false }), fog: false, toneMapped: false }), 0.06, 3.95, (z0 + z1) / 2);
 
   // red awning over the storefront
   const awn = box(1.1, 0.12, z1 - z0 + 0.8, lam({ color: '#c8191d', emissive: '#3a0606' }), 0.5, 3.3, (z0 + z1) / 2);
@@ -273,7 +293,7 @@ export function buildShopfront({ W0, M, lam, imgs }) {
   const inside = new THREE.PointLight(0xffe0b0, 28, 11, 1.2);
   inside.position.set(-W0 - 2.6, 2.9, cz);
   const red = new THREE.PointLight(0xff3020, 14, 10, 1.4);
-  red.position.set(-W0 + 1.2, 4.2, SZ);
+  red.position.set(-W0 + 2.2, 4.0, SZ);
   const spin = (dt) => { deck.rotation.y -= dt * 3.5; };
   return { shop, lights: [inside, red], spin, door: { x: -W0, z0, z1 } };
 }

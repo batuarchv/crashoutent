@@ -5,9 +5,9 @@
 // Rendered at a low resolution with simple materials, so it looks like an old console and stays light.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildPark, A } from './skate/park.js?v=3';
+import { buildPark, A } from './skate/park.js?v=4';
 import { buildRider } from './skate/rider.js?v=2';
-import { buildSky } from './skate/sky.js?v=1';
+import { buildSky } from './skate/sky.js?v=3';
 import * as art from './skate/art.js?v=2';
 import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
 
@@ -27,7 +27,6 @@ const G = 20, STEP = 1 / 120;
 const TURN = 2.2, SPIN = 3.2 * Math.PI;
 const PUSH = 7, MAX = 13, CRUISE = 9.5;
 const OLLIE = 6.6;
-const RUN_TIME = 120;
 const BOMB_R = 0.55, BODY_R = 0.42, CLEAR = 1.0;
 const TAU = Math.PI * 2;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -54,13 +53,13 @@ async function init() {
   const HINTS = {
     easy: {
       touch: '◀ ▶ dön · Ollie zıpla · havada Flip, Grab · raylara kendi kayar · ↺ takılırsan kurtarır',
-      keys: '← → dön · boşluk zıpla · havada J flip, K grab · raylara kendin oturursun, denge oyunda · R ya da ↺ takılınca kurtar',
-      pad: 'kol: sol çubuk dön · ✕ / A zıpla · ▢ / X flip · ◯ / B grab · raylara kendin oturursun · Select / View kurtar',
+      keys: '↑ it · ← → dön · boşluk zıpla · havada J flip, K grab · raylara kendin oturursun, denge oyunda · R ya da ↺ takılınca kurtar · P durdur',
+      pad: 'kol: sol çubuk dön, ↑ it · ✕ / A zıpla · ▢ / X flip · ◯ / B grab · raylara kendin oturursun · Select / View kurtar · Start durdur',
     },
     pro: {
       touch: '◀ ▶ dön · Ollie basılı tut, bırak · havada Flip, Grab, ◀ ▶ spin · Grind rayda, yerde manual · ◀ ▶ denge · ★ dolunca özel numara',
-      keys: '← → dön · ↑ it · boşluk basılı tut, bırak: ollie · J flip · K grab (basılı) · L grind / manual · Q özel · yön + tuş = başka numara · havada ← → spin · R kurtar',
-      pad: 'kol: sol çubuk / yön tuşları dön, ↑ it · ✕ / A basılı tut, bırak: ollie · ▢ / X flip · ◯ / B grab (basılı) · △ / Y grind / manual · R2 / RT özel · Select / View kurtar',
+      keys: '← → dön · ↑ it · boşluk basılı tut, bırak: ollie · J flip · K grab (basılı) · L grind / manual · Q özel · yön + tuş = başka numara · havada ← → spin · R kurtar · P durdur',
+      pad: 'kol: sol çubuk / yön tuşları dön, ↑ it · ✕ / A basılı tut, bırak: ollie · ▢ / X flip · ◯ / B grab (basılı) · △ / Y grind / manual · R2 / RT özel · Select / View kurtar · Start durdur',
     },
   };
   const hasPad = () => [...(navigator.getGamepads?.() || [])].some(Boolean);
@@ -237,7 +236,7 @@ async function init() {
 
   // ---------- state ----------
   const p = new THREE.Vector3(), vel = new THREE.Vector3();
-  let state = 'idle';                  // idle | run | dead | over
+  let state = 'idle';                  // idle | run | pause | shop | dead | over
   let mode = 'ground';                 // ground | air | grind | manual | bail
   let heading = Math.PI, offset = 0, speed = 0, lastVy = 0, steerNow = 0;
   let airT = 0, spinAcc = 0, spinDir = 0, autoRot = 0, hopped = new Set();
@@ -246,7 +245,7 @@ async function init() {
   let grab = null;                     // { name, t, k, held }
   let grind = null, man = null, manualArmed = false, grindWant = false, grindDir = 'none';
   let bailT = 0, pushing = false, pushPhase = 0;
-  let tricks = [], used = new Map(), score = 0, special = 0, timeLeft = RUN_TIME, rollerT = 0, runT = 0, ending = false;
+  let tricks = [], used = new Map(), score = 0, special = 0, upT = 0, rollerT = 0, runT = 0;
   const bestKey = () => (easy ? 'co-skate3d-best-easy' : 'co-skate3d-best');
   let best = Number(localStorage.getItem(bestKey()) || 0);
   let specialCd = 8, respawnT = 0, stuckT = 0;
@@ -258,7 +257,7 @@ async function init() {
     heading = Math.PI; offset = 0; speed = 0; lastVy = 0;
     mode = 'ground'; flip = grab = grind = man = null; manualArmed = grindWant = false; charge = -1; specialCd = 8; respawnT = 0;
     best = Number(localStorage.getItem(bestKey()) || 0); bestEl.textContent = best;
-    tricks = []; used = new Map(); score = 0; special = 0; timeLeft = RUN_TIME; ending = false;
+    tricks = []; used = new Map(); score = 0; special = 0; upT = 0;
     scoreEl.textContent = '0';
     rollerT = 18; runT = 0;
     rig.visible = true;
@@ -305,6 +304,7 @@ async function init() {
     score += pts;
     scoreEl.textContent = score;
     earn(pts);
+    saveBest();
     if (store.fx.has('fx-cash') && pts >= 800) fx.cash(p);
     if (special < 1) {
       special = Math.min(1, special + pts / 4000);
@@ -325,9 +325,10 @@ async function init() {
   }
   let hudTime = '';
   function renderHud() {
-    const s = Math.max(0, Math.ceil(timeLeft));
-    const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    if (t !== hudTime) { hudTime = t; timeEl.textContent = t; timeEl.classList.toggle('is-low', s <= 10 && state === 'run'); }
+    // no clock: the run lasts as long as you stay up; the HUD counts the uptime
+    const s = Math.floor(upT), h = Math.floor(s / 3600);
+    const t = `${h ? h + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (t !== hudTime) { hudTime = t; timeEl.textContent = t; }
     specialEl.style.width = `${Math.round(special * 100)}%`;
     panel.classList.toggle('is-special', special >= 1);
   }
@@ -342,7 +343,7 @@ async function init() {
   ];
   const KEYS = {
     left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-    jump: ['Space'], rescue: ['KeyR'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'], enter: ['KeyF'],
+    jump: ['Space'], rescue: ['KeyR'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'], enter: ['KeyF'], pause: ['KeyP'],
   };
   const gp = {};                                         // what the controller holds right now
   const held = (a) => touch[a] || gp[a] || KEYS[a].some((c) => keys.has(c));
@@ -405,7 +406,7 @@ async function init() {
     const steer = manual ? steerIn() * 0.25 : steerIn();
     steerNow += (steer - steerNow) * Math.min(1, dt * 10);
     heading += steerNow * TURN * dt * (manual ? 0.5 : 1);
-    const wantPush = !manual && (held('up') || ((coarse || easy) && speed < CRUISE)) && speed < MAX;
+    const wantPush = !manual && (held('up') || (coarse && speed < CRUISE)) && speed < MAX;
     pushing = wantPush && charge < 0;
     if (pushing) { speed = Math.min(MAX, speed + PUSH * dt); pushPhase += dt * 1.25; }
     if (held('down') && !coarse && !manual) speed = Math.max(0, speed - 14 * dt);
@@ -674,13 +675,6 @@ async function init() {
   function saveBest() {
     if (score > best) { best = score; localStorage.setItem(bestKey(), best); bestEl.textContent = best; }
   }
-  function finish() {
-    state = 'over';
-    balanceEl.classList.remove('is-on');
-    saveBest();
-    say(`Süre bitti · ${score}`, 0, 'tr');
-    setTimeout(() => { if (state === 'over') say(coarse ? 'Dokun · tekrar' : 'Boşluk · tekrar', 0, 'tr'); }, 2400);
-  }
 
   function stepBombs(dt, t) {
     for (const b of bombs) {
@@ -709,7 +703,12 @@ async function init() {
     }
   }
 
+  function togglePause() {
+    if (state === 'run') { state = 'pause'; keys.clear(); charge = -1; say(coarse ? 'Durdu · dokun devam' : 'Durdu · P devam', 0, 'tr'); }
+    else if (state === 'pause') { state = 'run'; msgEl.classList.remove('is-on'); canvas.focus({ preventScroll: true }); }
+  }
   function step(dt) {
+    if (state === 'pause') return;
     runT += dt;
     if (state === 'run') {
       if (mode === 'ground') stepGround(dt);
@@ -729,11 +728,7 @@ async function init() {
       stepLetters();
       rollerT -= dt;
       if (rollerT <= 0 && bombs.filter((b) => b.lane).length < 6) { addRoller(); rollerT = 18; }
-      if (!ending) {
-        timeLeft -= dt;
-        if (timeLeft <= 0) { timeLeft = 0; ending = true; }
-      }
-      if (ending && state === 'run' && mode === 'ground') finish();   // the last combo still counts
+      upT += dt;
     }
     stepBombs(dt, runT);
     updateFx(dt);
@@ -764,6 +759,8 @@ async function init() {
   function press(a) {
     if (state === 'shop') { storeNav(a); return; }
     if (a === 'enter') { if (nearShop()) openStore(); return; }
+    if (a === 'pause') { togglePause(); return; }
+    if (state === 'pause') { if (a === 'jump') togglePause(); return; }
     if (a === 'rescue') { rescue(); return; }
     if (state === 'idle' || state === 'over') { if (a === 'jump') start(); return; }
     if (state !== 'run') return;
@@ -809,7 +806,7 @@ async function init() {
     if (a && !held(a)) release(a);
   });
   addEventListener('blur', () => { keys.clear(); charge = -1; if (grab) grab.held = false; });
-  canvas.addEventListener('pointerdown', () => { if (state !== 'run') press('jump'); });
+  canvas.addEventListener('pointerdown', () => { if (state === 'pause') togglePause(); else if (state !== 'run' && state !== 'shop') press('jump'); });
   pad.querySelectorAll('[data-act]').forEach((btn) => {
     const act = btn.dataset.act;
     btn.addEventListener('pointerdown', (e) => {
@@ -940,7 +937,10 @@ async function init() {
       else if (!next[a] && padWas[a] && !held(a)) release(a);
       padWas[a] = next[a];
     }
-    if (startBtn && !padWas.start && state !== 'run' && state !== 'dead') press('jump'), release('jump');
+    if (startBtn && !padWas.start) {
+      if (state === 'run' || state === 'pause') togglePause();
+      else if (state !== 'dead' && state !== 'shop') press('jump'), release('jump');
+    }
     padWas.start = startBtn;
   }
 
@@ -975,14 +975,14 @@ async function init() {
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
     active = e.intersectionRatio > 0.5;
-    if (!active) { keys.clear(); charge = -1; }
+    if (!active) { keys.clear(); charge = -1; if (state === 'run') togglePause(); }
     if (visible && !raf) { last = performance.now(); acc = 0; raf = requestAnimationFrame(frame); }
   }, { threshold: [0, 0.5, 1] }).observe(panel);
 
   // test hook (only with ?skatetest in the address): a view of the run for automated checks
   if (new URLSearchParams(location.search).has('skatetest')) {
     window.__skate = {
-      get s() { return { state, mode, p: p.toArray().map((v) => +v.toFixed(2)), speed: +speed.toFixed(2), offset: +offset.toFixed(2), score, tricks: tricks.map((t) => t.name), live: comboText, special, time: +timeLeft.toFixed(1), letters: letters.filter((l) => l.got).map((l) => l.ch).join('') }; },
+      get s() { return { state, mode, p: p.toArray().map((v) => +v.toFixed(2)), speed: +speed.toFixed(2), offset: +offset.toFixed(2), score, tricks: tricks.map((t) => t.name), live: comboText, special, time: +upT.toFixed(1), letters: letters.filter((l) => l.got).map((l) => l.ch).join('') }; },
       set(x, z, h, sp) { p.set(x, H(x, z), z); heading = h; camYaw = h; speed = sp; mode = 'ground'; lastVy = 0; },
       special(v) { special = v; },
       view(v) { testView = v; },

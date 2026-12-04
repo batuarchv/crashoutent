@@ -1,6 +1,6 @@
-// Things that pass over the park now and then: a glider towing the GRR.ABBITY banner, the
-// Crash Out blimp and a hot air balloon shaped like the bomb head. One at a time, every half a
-// minute or so, each crossing the sky in front of the camera so it is always seen. They ignore the
+// Things that pass over the park all the time: a glider towing the GRR.ABBITY banner, the
+// Crash Out blimp and a hot air balloon shaped like the bomb head. One at a time, a few seconds
+// apart, each crossing the sky in front of the camera so it is always seen. They ignore the
 // fog and glow a little so they read at a distance in the night sky.
 import * as THREE from 'three';
 import * as art from './art.js?v=2';
@@ -113,39 +113,38 @@ export async function buildSky(scene) {
   }
   noFog(balloon);
 
+  // each flyer runs its own loop, so there is nearly always something in the sky
   const flyers = [
-    { name: 'glider', obj: towGroup, speed: 13, y: 17, dur: 0 },
-    { name: 'blimp', obj: blimp, speed: 5, y: 17, dur: 0 },
-    { name: 'balloon', obj: balloon, speed: 3.2, y: 9, dur: 0 },
+    { name: 'glider', obj: towGroup, speed: 13, y: 16, wait: 2 },
+    { name: 'blimp', obj: blimp, speed: 6, y: 17, wait: 7 },
+    { name: 'balloon', obj: balloon, speed: 4.5, y: 10, wait: 12 },
   ];
-  flyers.forEach((f) => { f.obj.visible = false; scene.add(f.obj); });
-  let cur = null, next = 0, wait = 7, t = 0;
-  const from = new THREE.Vector3(), dir = new THREE.Vector3(), fwd = new THREE.Vector3();
+  flyers.forEach((f) => { f.obj.visible = false; f.on = false; f.t = 0; f.dur = 0; f.from = new THREE.Vector3(); f.dir = new THREE.Vector3(); scene.add(f.obj); });
+  let t = 0;
+  const fwd = new THREE.Vector3();
 
-  // start the next flyer on a line across the camera's view, 60-80 m ahead
-  function launch(camera) {
-    const f = flyers[next % flyers.length]; next++;
+  // start a flyer on a line across the camera's view, 45-60 m ahead
+  function launch(f, camera) {
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-    const dist = 62 + Math.random() * 16;
+    const dist = 45 + Math.random() * 15;
     const side = new THREE.Vector3(-fwd.z, 0, fwd.x).multiplyScalar(Math.random() < 0.5 ? 1 : -1);
-    const span = f.speed * (f.name === 'glider' ? 11 : 16);   // half the crossing length
-    from.copy(camera.position).addScaledVector(fwd, dist).addScaledVector(side, -span);
-    from.y = f.y + Math.random() * 3;
-    dir.copy(side);
-    f.t = 0; f.dur = (2 * span) / f.speed;
-    f.obj.position.copy(from);
-    f.obj.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+    // stagger the heights so two flyers never sit on top of each other
+    const span = Math.min(70, f.speed * (f.name === 'glider' ? 9 : 12));   // half the crossing length
+    f.from.copy(camera.position).addScaledVector(fwd, dist).addScaledVector(side, -span);
+    f.from.y = f.y + Math.random() * 3;
+    f.dir.copy(side);
+    f.t = 0; f.dur = (2 * span) / f.speed; f.on = true;
+    f.obj.position.copy(f.from);
+    f.obj.rotation.set(0, Math.atan2(side.x, side.z), 0);
     f.obj.visible = true;
-    cur = f;
   }
 
   function update(dt, camera) {
     t += dt;
-    if (!cur) { wait -= dt; if (wait <= 0) launch(camera); }
-    else {
-      const f = cur;
+    for (const f of flyers) {
+      if (!f.on) { f.wait -= dt; if (f.wait <= 0) launch(f, camera); continue; }
       f.t += dt;
-      f.obj.position.copy(from).addScaledVector(dir, f.speed * f.t);
+      f.obj.position.copy(f.from).addScaledVector(f.dir, f.speed * f.t);
       if (f.name === 'balloon') {
         f.obj.position.y += Math.sin(t * 0.5) * 0.8;
         f.obj.rotation.y += dt * 0.08;
@@ -156,7 +155,6 @@ export async function buildSky(scene) {
         f.obj.userData.beacon.visible = Math.sin(t * 5) > 0;
       } else {
         f.obj.rotation.z = Math.sin(t * 0.4) * 0.05;
-        // ripple the banner
         const p = bannerGeo.attributes.position;
         for (let i = 0; i < p.count; i++) {
           const x0 = bannerBase[i * 3];
@@ -164,9 +162,9 @@ export async function buildSky(scene) {
         }
         p.needsUpdate = true;
       }
-      if (f.t > f.dur) { f.obj.visible = false; cur = null; wait = 20 + Math.random() * 15; }
+      if (f.t > f.dur) { f.obj.visible = false; f.on = false; f.wait = 3 + Math.random() * 5; }
     }
   }
-  const force = (i) => { if (cur) { cur.obj.visible = false; cur = null; } next = i; wait = 0; };
+  const force = (i) => { const f = flyers[i % flyers.length]; f.on = false; f.wait = 0; };
   return { update, force };
 }
