@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { loadMascot } from './mascot.js?v=3';
+import { loadMascot } from './mascot.js?v=4';
 
 const canvas = document.querySelector('.hero__canvas');
 const section = document.querySelector('.hero');
