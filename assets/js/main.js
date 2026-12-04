@@ -34,4 +34,37 @@
       if (!reduced) { btn.classList.remove('is-pop'); void btn.offsetWidth; btn.classList.add('is-pop'); }
     });
   }
+
+  /* ---------- newsletter ---------- */
+  // Addresses go to the company's Google Form (the form's action + the input's entry name);
+  // without JS the form still posts there directly. Google Forms sends no CORS headers, so the
+  // post is "no-cors": we can't read the reply, only that the request left the browser.
+  const form = document.querySelector('.news__form');
+  if (form) {
+    const box = form.closest('.news');
+    const input = form.querySelector('input[type=email]');
+    const status = form.querySelector('.news__status');
+    const say = (cls, text) => {
+      box.classList.remove('is-error', 'is-busy', 'is-done');
+      if (cls) box.classList.add(cls);
+      status.textContent = text;
+    };
+    const valid = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+    input.addEventListener('input', () => { if (box.classList.contains('is-error')) say('', ''); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const mail = input.value.trim();
+      if (form.website.value) return say('is-done', 'Listedesin.');   // bot filled the hidden field
+      if (!valid(mail)) { say('is-error', 'Geçerli bir e-posta yaz.'); input.focus(); return; }
+      say('is-busy', '');
+      try {
+        const body = new URLSearchParams({ [input.name]: mail });
+        await fetch(form.action, { method: 'POST', mode: 'no-cors', body });
+        say('is-done', 'Listedesin.');
+        try { localStorage.setItem('co-news', '1'); } catch {}
+      } catch {
+        say('is-error', 'Bağlantı hatası, tekrar dene.');
+      }
+    });
+  }
 })();

@@ -1,113 +1,26 @@
-// First screen: the square CO icon read as what it draws — a rectangular prism seen slightly from
-// above. The "C" at the top is a round opening in the prism's top face (perspective makes it look
-// like a C); the "O" is a tilted elliptical opening through the front. Matte warm white (plaster /
-// ceramic feel) on pure black: soft studio light, ambient occlusion, no reflections, no glare.
+// First screen: the Crash Out mascot (bomb head in an ear-flap beanie), modelled in Blender
+// (tools/mascot/build_mascot.py) and lit like a studio product shot on pure black.
+// Matte surfaces with a very fine grain, rim light to separate the black body from the background.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
 
 const canvas = document.querySelector('.hero__canvas');
 const section = document.querySelector('.hero');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 window.__co3d = true;
 
-// Proportions measured from CO_Ikon_01: front face ≈ 1.6:1, square footprint,
-// O ≈ 2.0 × 0.93 (semi-axes 1.0 / 0.46 of half-width) tilted ~22°, centred on the front face.
-const W = 2, D = 2, H = 1.3;
-// Top opening: slightly oval and pushed back so it breaks through the back wall. That removes the
-// back-top edge, leaving only the two side tips you see at the top of the icon.
-const TOP_RX = 0.94, TOP_RZ = 1.12, TOP_BACK = 0.15;
-const O_A = 0.98, O_B = 0.45, O_TILT = THREE.MathUtils.degToRad(22);
-const O_FLARE = 1.18; // flare towards the back: covers the long-lens perspective, so no back wall shows inside the O
-// camera looks ~5° down at the icon pose; the O tunnel is skewed along that line of sight
-const ELEV = THREE.MathUtils.degToRad(5);
+const MODEL = 'assets/models/crashout_mascot.glb';
+// rest pose: three-quarter view like the branding render
+const REST_Y = -0.42, REST_X = 0.06;
 
-function buildPrism() {
-  const ev = new Evaluator();
-  ev.attributes = ['position', 'normal'];
-  ev.useGroups = false;
-
-  const box = new Brush(new RoundedBoxGeometry(W, H, D, 6, 0.055));
-
-  // round opening in the top face, all the way down
-  const wellGeo = new THREE.CylinderGeometry(1, 1, H * 2, 160);
-  wellGeo.scale(TOP_RX, 1, TOP_RZ);
-  wellGeo.translate(0, 0, -TOP_BACK);
-  const well = new Brush(wellGeo);
-
-  // tilted elliptical opening through the front. It runs along the camera's line of sight, so in the
-  // icon pose you look straight through it and only the black background shows inside the O.
-  const oGeo = new THREE.CylinderGeometry(1, O_FLARE, D + 0.4, 160);
-  oGeo.rotateX(Math.PI / 2);      // axis along z (radius 1 at the front)
-  oGeo.scale(O_A, O_B, 1);        // ellipse in the xy plane
-  oGeo.rotateZ(O_TILT);           // rising to the right, like the icon
-  const pos = oGeo.attributes.position, k = Math.tan(ELEV);
-  for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + (pos.getZ(i) - D / 2) * k); // skew about the front face, so the front ellipse stays put
-  oGeo.computeVertexNormals();
-  const tunnel = new Brush(oGeo);
-
-  [box, well, tunnel].forEach((b) => b.updateMatrixWorld());
-  const step = ev.evaluate(box, well, SUBTRACTION);
-  step.updateMatrixWorld();
-  const result = ev.evaluate(step, tunnel, SUBTRACTION);
-  result.geometry.computeVertexNormals();
-  return result.geometry;
-}
-
-function start() {
-  let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  } catch (_) {
-    document.documentElement.classList.add('no-3d');
-    return;
-  }
-  const dpr = Math.min(devicePixelRatio, 2);
-  renderer.setPixelRatio(dpr);
-  renderer.setClearColor(0x000000, 1);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NeutralToneMapping; // soft roll-off, no blown whites
-  renderer.toneMappingExposure = 0.92;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-  const scene = new THREE.Scene();
-  // Long lens + ~5° from above: the top opening reads as the flat ellipse of the icon.
-  const camera = new THREE.PerspectiveCamera(16, 1, 0.1, 200);
-  let dist = 16;
-
-  // Soft studio light: a diffuse room environment does most of the work (with roughness 1 it gives
-  // gentle gradients, never a highlight); one soft key adds direction and shadows inside the openings.
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.32;
-
-  // Softbox above and in front: a gentle top-to-bottom falloff across the front face.
-  RectAreaLightUniformsLib.init();
-  const softbox = new THREE.RectAreaLight(0xffffff, 5.5, 7, 2.2);
-  softbox.position.set(0, 5, 1.6);
-  softbox.lookAt(0, 0, 0);
-  scene.add(softbox);
-
-  const key = new THREE.DirectionalLight(0xfff6ec, 0.85);
-  key.position.set(-6, 6, 2.5);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 6;
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.02;
-  Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 1, far: 20 });
-  scene.add(key);
-
-  // Matte warm white with a very fine, uneven grain, like cast plaster or unglazed ceramic.
-  const mat = new THREE.MeshStandardMaterial({ color: 0xe9e6e1, roughness: 1, metalness: 0 });
-  mat.onBeforeCompile = (shader) => {
+// Fine, uneven grain in the diffuse colour (Blender's micro-bump does not travel in glTF).
+function addGrain(material, amount, freq) {
+  material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCoPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoPos = position;');
@@ -121,29 +34,79 @@ float coNoise(vec3 x) {
              mix(mix(coHash(i + vec3(0,0,1)), coHash(i + vec3(1,0,1)), f.x), mix(coHash(i + vec3(0,1,1)), coHash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-float coGrain = coNoise(vCoPos * 180.0) * 0.6 + coNoise(vCoPos * 22.0) * 0.4;
-diffuseColor.rgb *= 0.94 + 0.1 * coGrain;`);
+float coGrain = coNoise(vCoPos * ${freq.toFixed(1)}) * 0.6 + coNoise(vCoPos * ${(freq / 8).toFixed(1)}) * 0.4;
+diffuseColor.rgb *= ${(1 - amount).toFixed(3)} + ${(amount * 2).toFixed(3)} * coGrain;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = clamp(roughnessFactor + (coNoise(vCoPos * ${(freq * 1.3).toFixed(1)}) - 0.5) * 0.12, 0.0, 1.0);`);
   };
+  material.needsUpdate = true;
+}
 
-  const mesh = new THREE.Mesh(buildPrism(), mat);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  const obj = new THREE.Group();
-  obj.add(mesh);
-  scene.add(obj);
-
-  function place() {
-    camera.position.set(0, Math.sin(ELEV) * dist, Math.cos(ELEV) * dist);
-    camera.lookAt(0, 0, 0);
+async function start() {
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch (_) {
+    document.documentElement.classList.add('no-3d');
+    return;
   }
+  const dpr = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(dpr);
+  renderer.setClearColor(0x000000, 1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.0;
 
-  // Ambient occlusion: soft contact shading in the corners and inside the openings.
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 100);
+
+  // Studio light: soft key from the front left, weak fill, and two rims from behind so the
+  // black head reads against the black page. A dim room environment keeps the blacks from going flat.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.28;
+  const light = (color, intensity, pos) => { const l = new THREE.DirectionalLight(color, intensity); l.position.set(...pos); scene.add(l); return l; };
+  light(0xfff4ea, 2.2, [-3.5, 4.0, 4.5]);   // key
+  light(0xffffff, 0.45, [4.5, 0.5, 3.0]);   // fill
+  light(0xfff2e6, 3.2, [-4.0, 2.0, -3.5]);  // rim left
+  light(0xffffff, 2.4, [4.0, 1.5, -3.0]);   // rim right
+  light(0xffffff, 0.8, [0.0, 6.0, 0.5]);    // top
+
+  const gltf = await new GLTFLoader().loadAsync(MODEL);
+  const model = gltf.scene;
+  let flame = null, flameCore = null;
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    if (o.name.startsWith('flame_core')) flameCore = o;
+    else if (o.name.startsWith('flame')) flame = o;
+    if (m.name === 'ink') { m.roughness = 0.78; addGrain(m, 0.05, 260); }
+    if (m.name === 'felt') {
+      m.color.set('#b3241a'); m.roughness = 0.95;
+      if ('sheen' in m) { m.sheen = 0.35; m.sheenRoughness = 0.7; m.sheenColor.set('#e0503a'); }
+      addGrain(m, 0.07, 340);
+    }
+    if (m.name === 'flame') { m.color.set('#e2380a'); m.emissive.set('#ff3a00'); m.emissiveIntensity = 0.75; }
+    if (m.name === 'flame_core') { m.color.set('#ffc23a'); m.emissive.set('#ffb21f'); m.emissiveIntensity = 1.3; }
+    if (m.name === 'rope' || m.name === 'rope_dark') addGrain(m, 0.08, 520);
+    if (m.name === 'eye' || m.name === 'teeth') { m.roughness = 0.6; addGrain(m, 0.025, 300); }
+  });
+
+  // centre the figure (head + fuse) and size it
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  model.position.sub(centre);
+  const pivot = new THREE.Group();
+  pivot.add(model);
+  scene.add(pivot);
+  const H = size.y;
+
+  // Ambient occlusion: soft contact shading under the beanie, in the eye sockets and the mouth.
   const target = new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
   const ao = new GTAOPass(scene, camera, 1, 1);
-  ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.5, thickness: 1.5, scale: 1.1, samples: 16 });
-  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+  ao.updateGtaoMaterial({ radius: 0.25, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 16 });
   composer.addPass(ao);
   composer.addPass(new OutputPass());
 
@@ -154,11 +117,14 @@ diffuseColor.rgb *= 0.94 + 0.1 * coGrain;`);
     composer.setPixelRatio(dpr);
     composer.setSize(w, h);
     camera.aspect = w / h;
-    // keep the object about 80% of the width on narrow screens
-    const visW = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-    dist = Math.max(16, 3.3 / visW);
+    // fit the figure's height in ~62% of the screen, and its width on narrow screens
+    const fov = THREE.MathUtils.degToRad(camera.fov);
+    const byH = (H / 0.62) / (2 * Math.tan(fov / 2));
+    const byW = (size.x * 1.35) / (2 * Math.tan(fov / 2) * camera.aspect);
+    const dist = Math.max(byH, byW);
+    camera.position.set(0, dist * 0.06, dist);
+    camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
-    place();
   }
   addEventListener('resize', resize);
   resize();
@@ -174,16 +140,26 @@ diffuseColor.rgb *= 0.94 + 0.1 * coGrain;`);
 
   const outQuint = (t) => 1 - Math.pow(1 - t, 5);
   const t0 = performance.now();
+  const flameBase = { outer: flame ? flame.material.emissiveIntensity : 1, core: flameCore ? flameCore.material.emissiveIntensity : 1 };
 
   function frame(now) {
     const t = (now - t0) / 1000;
-    const k = reduced ? 1 : outQuint(Math.min(1, t / 2.6));
+    const k = reduced ? 1 : outQuint(Math.min(1, t / 2.4));
     tx += (px - tx) * 0.04; ty += (py - ty) * 0.04;
-    // turns in, then rests in the icon's pose; the pointer tilts it a little
-    obj.rotation.y = (1 - k) * -Math.PI * 2 + tx * 0.22;
-    obj.rotation.x = ty * 0.08;
-    obj.scale.setScalar(0.7 + 0.3 * k);
-    obj.position.y = reduced ? 0 : Math.sin(t * 0.9) * 0.035;
+
+    // turns in, then settles in the three-quarter pose; a slow breath and the pointer keep it alive
+    pivot.rotation.y = REST_Y + (1 - k) * -Math.PI * 1.5 + (reduced ? 0 : Math.sin(t * 0.4) * 0.06 * k) + tx * 0.3;
+    pivot.rotation.x = REST_X + ty * 0.1;
+    pivot.rotation.z = reduced ? 0 : Math.sin(t * 0.7) * 0.015;
+    pivot.position.y = reduced ? 0 : Math.sin(t * 0.9) * 0.03;
+    pivot.scale.setScalar(0.75 + 0.25 * k);
+
+    // the fuse is lit: a small, irregular flicker
+    if (flame && !reduced) {
+      const f = 1 + Math.sin(t * 13.0) * 0.12 + Math.sin(t * 21.7) * 0.08 + Math.sin(t * 5.3) * 0.06;
+      flame.material.emissiveIntensity = flameBase.outer * f;
+      if (flameCore) flameCore.material.emissiveIntensity = flameBase.core * (2 - f);
+    }
 
     composer.render();
     raf = visible ? requestAnimationFrame(frame) : 0;
@@ -192,4 +168,4 @@ diffuseColor.rgb *= 0.94 + 0.1 * coGrain;`);
   document.documentElement.classList.add('has-3d');
 }
 
-try { start(); } catch (_) { document.documentElement.classList.add('no-3d'); }
+start().catch((e) => { console.error(e); document.documentElement.classList.add('no-3d'); });

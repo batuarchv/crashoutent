@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300..800&family=Archivo:wdth,wght@125,500..700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/style.css?v=2">
 
   <script type="importmap">
     { "imports": {
@@ -57,16 +57,20 @@
       <a href="#sanatcilar">Sanatçılar</a>
       <a href="#release">Release</a>
       <a href="#nights">Nights</a>
+      <a href="#oyun">Oyun</a>
       <a href="#iletisim">İletişim</a>
+      <a class="nav__cta" href="#bulten">Bülten</a>
     </nav>
   </header>
 
   <nav class="dots" aria-label="Bölüm göstergesi">
     <a href="#top" aria-label="Giriş"></a>
+    <a href="#bulten" aria-label="Bülten"></a>
     <a href="#sanatcilar" aria-label="Sanatçılar"></a>
     <a href="#release" aria-label="Release"></a>
     <a href="#faaliyet" aria-label="Faaliyet"></a>
     <a href="#nights" aria-label="Crash Out Nights"></a>
+    <a href="#oyun" aria-label="Oyun"></a>
     <a href="#iletisim" aria-label="İletişim"></a>
   </nav>
 
@@ -78,10 +82,25 @@
       <span class="hero__cue" aria-hidden="true"></span>
     </section>
 
+    <section id="bulten" class="panel news" aria-label="Bülten">
+      <img class="news__figure" src="assets/img/standing.jpg" alt="" width="630" height="1152">
+      <form class="news__form" action="https://docs.google.com/forms/d/e/1FAIpQLSfABCB4MkgnIlabi3_ayjo8Ag44yemJYLarTpB5lGS5A8LDbQ/formResponse" method="post" novalidate>
+        <h2 class="news__title">Bülten</h2>
+        <label class="sr-only" for="news-mail">E-posta</label>
+        <div class="news__row">
+          <input id="news-mail" name="entry.649034519" type="email" inputmode="email" autocomplete="email" placeholder="e-posta adresin" required>
+          <button type="submit">Katıl</button>
+        </div>
+        <input class="news__hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <p class="news__status" role="status" aria-live="polite"></p>
+        <p class="news__legal">Yalnızca Crash Out duyuruları. İstediğin an çıkabilirsin.</p>
+      </form>
+    </section>
+
     <section id="sanatcilar" class="panel roster" aria-label="Sanatçılar">
       <ul class="roster__list">
-        <li><h2>sulga</h2></li>
-        <li><h2>Se7en of 34</h2></li>
+        <li><h2><img class="roster__sulga" src="assets/img/sulga.png" alt="sulga" width="1200" height="260"></h2></li>
+        <li><h2><img class="roster__se7en" src="assets/img/se7en.svg" alt="Se7en of 34" width="8875" height="2272"></h2></li>
       </ul>
     </section>
 
@@ -115,6 +134,13 @@
       <h2 class="nights__title"><span>Crash Out Nights</span> #3</h2>
     </section>
 
+
+    <section id="oyun" class="panel game" aria-label="Kaykay oyunu">
+      <div class="game__hud"><span class="game__score">0</span><span class="game__best-wrap">en iyi <span class="game__best">0</span></span></div>
+      <canvas class="game__canvas" aria-label="Kaykay oyunu: zıplamak için boşluk tuşuna bas ya da dokun"></canvas>
+      <p class="game__hint">Boşluk / dokun</p>
+    </section>
+
     <section id="iletisim" class="panel contact" aria-label="İletişim">
       <a class="contact__mail" href="mailto:social@crashoutent.com">social@crashoutent.com</a>
       <svg class="contact__logo" viewBox="162.04 436.68 755.92 189.45" role="img" aria-label="crash out entertainment">
@@ -138,7 +164,8 @@
     </section>
   </main>
 
-  <script src="assets/js/main.js" defer></script>
-  <script type="module" src="assets/js/hero3d.js"></script>
+  <script src="assets/js/main.js?v=2" defer></script>
+  <script src="assets/js/game.js?v=2" defer></script>
+  <script type="module" src="assets/js/hero3d.js?v=2"></script>
 </body>
 </html>
