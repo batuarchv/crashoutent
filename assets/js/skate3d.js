@@ -5,11 +5,14 @@
 // Rendered at a low resolution with simple materials, so it looks like an old console and stays light.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildPark, A } from './skate/park.js?v=4';
+import { buildPark, A } from './skate/park.js?v=6';
 import { buildRider } from './skate/rider.js?v=2';
 import { buildSky } from './skate/sky.js?v=3';
 import * as art from './skate/art.js?v=2';
 import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
+import { buildSfx } from './skate/sfx.js?v=1';
+import { loadMissions } from './skate/missions.js?v=1';
+import { buildBoard } from './skate/board.js?v=1';
 
 const panel = document.getElementById('oyun');
 const canvas = panel?.querySelector('.game__canvas');
@@ -42,6 +45,7 @@ const GRINDS = { none: '50-50', left: 'Boardslide', right: 'Crooked', up: 'Noseg
 async function init() {
   const $ = (s) => panel.querySelector(s);
   const scoreEl = $('.game__score'), bestEl = $('.game__best'), hintEl = $('.game__hint'), timeEl = $('.game__time');
+  const uprecEl = $('.game__uprec'), missionEl = $('.game__mission'), soundBtn = $('.game__sound');
   const comboEl = $('.game__combo'), msgEl = $('.game__msg'), pad = $('.game__pad');
   const specialEl = $('.game__special i'), balanceEl = $('.game__balance'), balanceNeedle = $('.game__balance i');
   const letterEls = [...panel.querySelectorAll('.game__letters b')];
@@ -86,7 +90,8 @@ async function init() {
   scene.add(moon, lamps);
 
   const park = await buildPark(scene, { anisotropy: 1 });
-  const { H, hit, rails, letters, blobMat } = park;
+  const { H, hit, blocked, ceil, inside, rails, letters, blobMat } = park;
+  const world = park.world;
   const sky = await buildSky(scene).catch((err) => { console.warn(err); return null; });
 
   // ---------- the skater ----------
@@ -111,6 +116,8 @@ async function init() {
   }
   applyLook();
   const fx = buildFx(scene);
+  const sfx = buildSfx();
+  const missions = loadMissions();
   const rig = new THREE.Group(), lean = new THREE.Group();
   rig.add(lean); lean.add(rider.root);
   scene.add(rig);
@@ -127,10 +134,10 @@ async function init() {
   const sparkTex = art.tex(art.glow('255,170,80'), { wrap: false, nearest: false });
   const ringMat = new THREE.MeshBasicMaterial({ color: '#cc3300', transparent: true, opacity: 0.5, depthWrite: false });
   const ringGeo = new THREE.RingGeometry(0.82, 0.92, 24).rotateX(-Math.PI / 2);
-  const STATIC = [[4, -1], [-8, 2], [11, 6], [-16, 16], [18, -8], [-6, -18], [8, 22], [-20, -4]];
-  const LANES = [[-14, -13, 14, -13, 3.2], [20, -20, 20, 20, 3.8], [-8, 13, 8, 13, 3.4], [-23, -20, -23, 4, 3.2]];
+  const STATIC = [[4, -1], [-8, 2], [11, 6], [-16, 16], [18, -8], [-6, -18], [8, 22], [-20, -4], [40, -6], [52, 4], [36, -22, 3.4], [48, 5, -4.5], [39, 11, -4.5], [51, 30, -6.2]];
+  const LANES = [[-14, -13, 14, -13, 3.2], [20, -20, 20, 20, 3.8], [-8, 13, 8, 13, 3.4], [-23, -20, -23, 4, 3.2], [30, -9, 57, -9, 3.6], [33, 7, 58, 7, 3.0, -4.5], [31, -16, 44, -16, 3.0, 3.4]];
   let bombs = [];
-  function makeBomb(x, z, lane = null) {
+  function makeBomb(x, z, lane = null, lvl = 0) {
     const g = new THREE.Group();
     const body = new THREE.Mesh(bombGeo, bombMat); body.position.y = BOMB_R;
     const cap = new THREE.Mesh(capGeo, capMat); cap.position.y = BOMB_R * 2;
@@ -140,24 +147,24 @@ async function init() {
     g.add(body, cap, fuse, sp);
     const ring = new THREE.Mesh(ringGeo, ringMat);
     scene.add(g, ring);
-    const b = { g, ring, sp, x, z, lane, s: 0, dir: 1, alive: true, seed: Math.random() * 10 };
+    const b = { g, ring, sp, x, z, lane, lvl, s: 0, dir: 1, alive: true, seed: Math.random() * 10 };
     place(b);
     bombs.push(b);
     return b;
   }
   function place(b) {
-    b.g.position.set(b.x, H(b.x, b.z), b.z);
+    b.g.position.set(b.x, H(b.x, b.z, b.lvl + 0.3), b.z);
     b.ring.position.set(b.x, b.g.position.y + 0.015, b.z);
   }
   function addRoller() {
-    const [ax, az, bx, bz, v] = LANES[bombs.filter((b) => b.lane).length % LANES.length];
-    const b = makeBomb(ax, az, { ax, az, bx, bz, v, len: Math.hypot(bx - ax, bz - az) });
+    const [ax, az, bx, bz, v, lvl = 0] = LANES[bombs.filter((b) => b.lane).length % LANES.length];
+    const b = makeBomb(ax, az, { ax, az, bx, bz, v, len: Math.hypot(bx - ax, bz - az) }, lvl);
     b.s = Math.random() * b.lane.len;
   }
   function layBombs() {
     bombs.forEach((b) => scene.remove(b.g, b.ring));
     bombs = [];
-    STATIC.forEach(([x, z]) => makeBomb(x, z));
+    STATIC.forEach(([x, z, lvl = 0]) => makeBomb(x, z, null, lvl));
     addRoller(); addRoller();
   }
 
@@ -186,6 +193,7 @@ async function init() {
   let fxT = -1, shake = 0;
   function explode(at) {
     fxT = 0;
+    sfx.play('boom');
     shake = reduced ? 0 : 0.7;
     shardData.forEach((d) => {
       d.p.set(at.x + (Math.random() - 0.5) * 0.6, at.y + 0.3 + Math.random() * 0.8, at.z + (Math.random() - 0.5) * 0.6);
@@ -217,7 +225,7 @@ async function init() {
     shardData.forEach((d, i) => {
       d.v.y -= G * dt;
       d.p.addScaledVector(d.v, dt);
-      const gh = H(d.p.x, d.p.z) + 0.06;
+      const gh = H(d.p.x, d.p.z, d.p.y) + 0.06;
       if (d.p.y < gh) { d.p.y = gh; d.v.y *= -0.32; d.v.x *= 0.6; d.v.z *= 0.6; d.w.multiplyScalar(0.6); }
       d.r.x += d.w.x * dt; d.r.y += d.w.y * dt; d.r.z += d.w.z * dt;
       dummy.position.copy(d.p); dummy.rotation.copy(d.r); dummy.scale.setScalar(d.s * fade);
@@ -246,6 +254,10 @@ async function init() {
   let grind = null, man = null, manualArmed = false, grindWant = false, grindDir = 'none';
   let bailT = 0, pushing = false, pushPhase = 0;
   let tricks = [], used = new Map(), score = 0, special = 0, upT = 0, rollerT = 0, runT = 0;
+  // uptime: how long you have stayed on the board since the last fall; the longest one is the record
+  let streak = 0, runUp = 0, airY0 = 0;
+  const upKey = () => (easy ? 'co-skate3d-up-easy' : 'co-skate3d-up');
+  let bestUp = Number(localStorage.getItem(upKey()) || 0);
   const bestKey = () => (easy ? 'co-skate3d-best-easy' : 'co-skate3d-best');
   let best = Number(localStorage.getItem(bestKey()) || 0);
   let specialCd = 8, respawnT = 0, stuckT = 0;
@@ -257,7 +269,8 @@ async function init() {
     heading = Math.PI; offset = 0; speed = 0; lastVy = 0;
     mode = 'ground'; flip = grab = grind = man = null; manualArmed = grindWant = false; charge = -1; specialCd = 8; respawnT = 0;
     best = Number(localStorage.getItem(bestKey()) || 0); bestEl.textContent = best;
-    tricks = []; used = new Map(); score = 0; special = 0; upT = 0;
+    tricks = []; used = new Map(); score = 0; special = 0; upT = 0; streak = 0; runUp = 0;
+    bestUp = Number(localStorage.getItem(upKey()) || 0); uprecEl.textContent = fmtTime(bestUp); hudTime = '';
     scoreEl.textContent = '0';
     rollerT = 18; runT = 0;
     rig.visible = true;
@@ -311,6 +324,8 @@ async function init() {
       if (special >= 1) say('Special', 0.9);
     }
     say(pts >= 5000 ? `Sick! +${pts}` : `+${pts}`);
+    sfx.play('bank', pts >= 5000);
+    if (pts >= 5000) mission('combo');
     tricks = []; used = new Map();
     renderCombo(); renderHud();
   }
@@ -324,11 +339,39 @@ async function init() {
     if (hold) msgTimer = setTimeout(() => msgEl.classList.remove('is-on'), hold * 1000);
   }
   let hudTime = '';
+  function fmtTime(sec) {
+    const s = Math.floor(sec), h = Math.floor(s / 3600);
+    return `${h ? h + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+  // a fall ends the uptime streak
+  function fell() { runUp = Math.max(runUp, streak); streak = 0; timeEl.classList.remove('is-rec'); }
+  // ---------- missions ----------
+  function renderMission(done) {
+    const m = missions.current;
+    missionEl.textContent = '';
+    if (!m) { missionEl.append('Tüm görevler tamam'); return; }
+    const b = document.createElement('b'); b.textContent = `Görev ${missions.index + 1}/10 · `;
+    const em = document.createElement('em'); em.textContent = ` +${m.bonus}`;
+    missionEl.append(b, m.text + (m.n ? ` (${missions.count}/${m.n})` : ''), em);
+    if (done) { missionEl.classList.remove('is-done'); void missionEl.offsetWidth; missionEl.classList.add('is-done'); }
+  }
+  function mission(id, amount) {
+    if (state !== 'run') return;
+    const r = missions.hit(id, amount);
+    if (!r) return;
+    if (r.progress) { renderMission(); return; }
+    earn(r.bonus);
+    sfx.play('mission');
+    setTimeout(() => say(`Görev tamam +${r.bonus}`, 1.6, 'tr'), 350);
+    renderMission(true);
+  }
   function renderHud() {
     // no clock: the run lasts as long as you stay up; the HUD counts the uptime
-    const s = Math.floor(upT), h = Math.floor(s / 3600);
-    const t = `${h ? h + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    if (t !== hudTime) { hudTime = t; timeEl.textContent = t; }
+    const t = fmtTime(streak);
+    if (t !== hudTime) {
+      hudTime = t; timeEl.textContent = t;
+      if (streak > bestUp) { bestUp = streak; localStorage.setItem(upKey(), Math.floor(bestUp)); uprecEl.textContent = t; timeEl.classList.add('is-rec'); }
+    }
     specialEl.style.width = `${Math.round(special * 100)}%`;
     panel.classList.toggle('is-special', special >= 1);
   }
@@ -343,7 +386,7 @@ async function init() {
   ];
   const KEYS = {
     left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-    jump: ['Space'], rescue: ['KeyR'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'], enter: ['KeyF'], pause: ['KeyP'],
+    jump: ['Space'], rescue: ['KeyR'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'], enter: ['KeyF'], pause: ['KeyP'], sound: ['KeyM'], board: ['KeyT'],
   };
   const gp = {};                                         // what the controller holds right now
   const held = (a) => touch[a] || gp[a] || KEYS[a].some((c) => keys.has(c));
@@ -354,15 +397,15 @@ async function init() {
     if (mode === 'manual') endManual();
     const [fx, fz] = fwd(heading);
     vel.set(fx * speed, Math.min(vy, 12), fz * speed);
-    mode = 'air'; airT = 0; spinAcc = 0; spinDir = 0; autoRot = 0; hopped = new Set();
+    mode = 'air'; airT = 0; spinAcc = 0; spinDir = 0; autoRot = 0; hopped = new Set(); airY0 = p.y;
     grindWant = held('grind');
     pushing = false;
   }
   function ollie() {
     const power = charge < 0 ? 0.75 : 0.75 + Math.min(1, charge / 0.35) * 0.25;
     charge = -1;
-    if (mode === 'ground' || mode === 'manual') { squash = -0.1; enterAir(OLLIE * power + Math.max(0, lastVy) * 0.5); }
-    else if (mode === 'grind') endGrind(OLLIE * 0.85);
+    if (mode === 'ground' || mode === 'manual') { squash = -0.1; sfx.play('pop'); enterAir(OLLIE * power + Math.max(0, lastVy) * 0.5); }
+    else if (mode === 'grind') { sfx.play('pop'); endGrind(OLLIE * 0.85); }
   }
   // a vert launch off a quarter pipe lip: straight up, drifting back onto the ramp, with an automatic 180
   function vertLaunch(el) {
@@ -379,9 +422,13 @@ async function init() {
     offset = wrap(look - heading);
     autoRot = wrap(-offset);                          // the automatic 180: face down the ramp by the landing
   }
+  // which way a wall faces: sample the solids around the point (from the solid towards the open)
+  function wallNormal(x, z, y) {
+    const e = 0.3;
+    return [(blocked(x + e, z, y) ? 1 : 0) - (blocked(x - e, z, y) ? 1 : 0), (blocked(x, z + e, y) ? 1 : 0) - (blocked(x, z - e, y) ? 1 : 0)];
+  }
   function bounce(nx, nz) {
-    const e = 0.25;
-    let gx = H(nx + e, nz) - H(nx - e, nz), gz = H(nx, nz + e) - H(nx, nz - e);
+    let [gx, gz] = wallNormal(nx, nz, p.y);
     const gl = Math.hypot(gx, gz);
     let [vx, vz] = fwd(heading); vx *= speed; vz *= speed;
     if (gl < 1e-4) { vx = -vx; vz = -vz; }
@@ -393,13 +440,7 @@ async function init() {
     heading = Math.atan2(vx, vz);
     speed = Math.hypot(vx, vz) * 0.45;
   }
-  function arenaClamp(v) {
-    const L = A - 0.45;
-    let hitW = false;
-    if (Math.abs(p.x) > L) { p.x = Math.sign(p.x) * L; v[0] = -Math.sign(p.x) * Math.abs(v[0]) * 0.5; hitW = true; }
-    if (Math.abs(p.z) > L) { p.z = Math.sign(p.z) * L; v[1] = -Math.sign(p.z) * Math.abs(v[1]) * 0.5; hitW = true; }
-    return hitW;
-  }
+
   const localLz = (el, x, z) => (x - el.cx) * el.s + (z - el.cz) * el.c;
 
   function stepGround(dt, manual = false) {
@@ -412,13 +453,14 @@ async function init() {
     if (held('down') && !coarse && !manual) speed = Math.max(0, speed - 14 * dt);
     speed = Math.max(0, speed - (manual ? 0.9 : 0.45) * dt);
     // never inside a solid: if something put us below the surface, stand on it
-    const here = H(p.x, p.z);
+    const y0 = p.y;
+    const here = H(p.x, p.z, y0);
     if (here - p.y > 0.05) { p.y = here; lastVy = 0; }
     // gravity along the surface: the full downhill pull, so ramps carve you back down
-    H(p.x, p.z);
+    H(p.x, p.z, y0);
     const groundEl = hit.el;
     const e = 0.12;
-    let gx = (H(p.x + e, p.z) - H(p.x - e, p.z)) / (2 * e), gz = (H(p.x, p.z + e) - H(p.x, p.z - e)) / (2 * e);
+    let gx = (H(p.x + e, p.z, y0) - H(p.x - e, p.z, y0)) / (2 * e), gz = (H(p.x, p.z + e, y0) - H(p.x, p.z - e, y0)) / (2 * e);
     if (Math.hypot(gx, gz) > 4) { gx = 0; gz = 0; }           // a vertical side, not a slope
     let [fx, fz] = fwd(heading);
     const vx = fx * speed - G * 0.7 * gx * dt, vz = fz * speed - G * 0.7 * gz * dt;
@@ -431,14 +473,14 @@ async function init() {
     speed = ns;
     [fx, fz] = fwd(heading);
     const nx = p.x + fx * speed * dt, nz = p.z + fz * speed * dt;
-    const nh = H(nx, nz);
-    if (nh - p.y > 0.4) { bounce(nx, nz); return; }
+    if (blocked(nx, nz, p.y)) { bounce(nx, nz); return; }
+    const nh = H(nx, nz, p.y);
     for (const r of rails) {                                 // rails are solid when you roll into them
       if (r.kind !== 'rail') continue;
       const s = (nx - r.ax) * r.ux + (nz - r.az) * r.uz;
       if (s < -0.1 || s > r.len + 0.1 || p.y > r.h - 0.2) continue;
       const qx = r.ax + r.ux * s, qz = r.az + r.uz * s;
-      if (Math.hypot(nx - qx, nz - qz) < 0.3 && r.h - H(qx, qz) > 0.3) {
+      if (Math.hypot(nx - qx, nz - qz) < 0.3 && r.h - H(qx, qz, r.h) > 0.3) {
         let wx = fx * speed, wz = fz * speed;
         const d = wx * -r.uz + wz * r.ux;
         if (Math.abs(d) < 0.3 * speed) { wx = -wx; wz = -wz; }    // into the end of the rail
@@ -454,14 +496,12 @@ async function init() {
     if (p.y - nh > 0.25) { p.x = nx; p.z = nz; enterAir(Math.min(0, lastVy)); return; }          // off a ledge
     // a step up that the slope does not explain (the side of a kicker, a curb) is climbed, never launched off
     const e2 = 0.12;
-    let hx = (H(nx + e2, nz) - H(nx - e2, nz)) / (2 * e2), hz = (H(nx, nz + e2) - H(nx, nz - e2)) / (2 * e2);
+    let hx = (H(nx + e2, nz, p.y) - H(nx - e2, nz, p.y)) / (2 * e2), hz = (H(nx, nz + e2, p.y) - H(nx, nz - e2, p.y)) / (2 * e2);
     if (Math.hypot(hx, hz) > 4) { hx = 0; hz = 0; }
     const rise = nh - p.y;
     const expect = Math.max(0, Math.max(gx * fx + gz * fz, hx * fx + hz * fz)) * speed * dt;
     lastVy = rise > expect + 0.025 ? expect / dt : clamp(rise / dt, -25, 14);
     p.set(nx, nh, nz);
-    const v = [fx * speed, fz * speed];
-    if (arenaClamp(v)) { heading = Math.atan2(v[0], v[1]); speed = Math.hypot(v[0], v[1]); }
   }
 
   function grabPts() { return grab ? Math.round(120 + Math.max(0, grab.t - 0.15) * 260) : 0; }
@@ -474,9 +514,20 @@ async function init() {
     airT += dt;
     const prevY = p.y;
     vel.y -= G * dt;
+    const px0 = p.x, pz0 = p.z;
     p.addScaledVector(vel, dt);
-    const v = [vel.x, vel.z];
-    if (arenaClamp(v)) { vel.x = v[0]; vel.z = v[1]; }
+    // into a wall: back out and bounce off it (or drop straight down when there is no clear way)
+    if (blocked(p.x, p.z, p.y)) {
+      const [gx, gz] = wallNormal(p.x, p.z, p.y);
+      p.x = px0; p.z = pz0;
+      const gl = Math.hypot(gx, gz);
+      const d = gl ? (vel.x * gx + vel.z * gz) / gl : 0;
+      if (gl && d > 0) { vel.x = (vel.x - 2 * d * gx / gl) * 0.45; vel.z = (vel.z - 2 * d * gz / gl) * 0.45; }
+      else { vel.x = 0; vel.z = 0; }
+    }
+    // a ceiling over your head
+    const top = ceil(p.x, p.z, prevY);
+    if (p.y + 1.5 > top) { p.y = Math.min(p.y, top - 1.5); if (vel.y > 0) vel.y = 0; }
     const spin = steerIn();
     if (spin) { offset += spin * SPIN * dt; spinAcc += SPIN * dt; spinDir = spin; }
     if (autoRot) {
@@ -494,28 +545,22 @@ async function init() {
     }
     for (const b of bombs) {
       if (!b.alive || hopped.has(b)) continue;
-      if (Math.hypot(p.x - b.g.position.x, p.z - b.g.position.z) < 1.2 && p.y - b.g.position.y >= CLEAR) { hopped.add(b); addTrick('Bomb Hop', 150); }
+      if (Math.hypot(p.x - b.g.position.x, p.z - b.g.position.z) < 1.2 && p.y - b.g.position.y >= CLEAR) { hopped.add(b); addTrick('Bomb Hop', 150); mission('hops'); }
     }
     // easy: a worked-out special now and then, only when there is air time to land it
     if (easy && !flip && !grab && special >= 0 && specialCd <= 0 && airT > 0.04 && timeToLand() > 0.72) {
       const sp = SPECIALS[Math.floor(Math.random() * SPECIALS.length)];
       flip = { ...sp, t: 0, special: true };
+      sfx.play('flip');
       specialCd = 12 + Math.random() * 10;
     }
+    // over the tracks while the metro is right under you
+    const T = world?.train;
+    if (T?.on && !hopped.has(T) && p.y >= T.top && p.x > T.x0 && p.x < T.x1 && p.z > world.zones.pit[1] && p.z < world.zones.pit[3]) { hopped.add(T); addTrick('Train Hop', 1000); mission('train'); }
     if (vel.y < 0 && (grindWant || held('grind') || easy) && tryGrind(prevY)) return;
-    const h = H(p.x, p.z);
+    const h = H(p.x, p.z, Math.max(p.y, prevY));
     const el = hit.el;
     if (p.y > h) return;
-    if (h - prevY > 0.4) {                                   // flew into the side of something
-      p.x -= vel.x * dt; p.z -= vel.z * dt; p.y = prevY;
-      const e = 0.25, nx = p.x + vel.x * dt * 4, nz = p.z + vel.z * dt * 4;
-      let gx = H(nx + e, nz) - H(nx - e, nz), gz = H(nx, nz + e) - H(nx, nz - e);
-      const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl;
-      const d = vel.x * gx + vel.z * gz;
-      if (d > 0) { vel.x = (vel.x - 2 * d * gx) * 0.45; vel.z = (vel.z - 2 * d * gz) * 0.45; }
-      else { vel.x = 0; vel.z = 0; }                         // no clear way out: drop straight down
-      return;
-    }
     land(h, el);
   }
 
@@ -526,6 +571,8 @@ async function init() {
     const rel = wrap(offset), fakie = Math.abs(rel) > Math.PI / 2;
     const err = fakie ? Math.PI - Math.abs(rel) : Math.abs(rel);
     if (!easy && (err > 0.6 || (flip && flip.t < 0.82) || (grab && grab.held && grab.t > 0.1))) { bail(flip?.special ? 'Crash out' : 'Bail'); return; }
+    sfx.play('land', Math.min(1, 0.35 + Math.abs(vel.y) / 14));
+    if (airY0 > 3 && h < 0.5 && h > -0.5) mission('drop');
     if (grab) grab.held = false;                         // easy: the game finishes the trick for you
     if (flip) { addTrick(flip.name, flip.pts); flip = null; }
     endGrab();
@@ -569,13 +616,15 @@ async function init() {
       p.set(qx, r.h, qz);
       mode = 'grind'; manualArmed = false;
       squash = 0.15;
+      sfx.play('grindOn');
+      if (r.kind === 'track') mission('track');
       return true;
     }
     return false;
   }
   // balance: the needle falls away from the middle faster the longer you hold it; ← → push it back
   function timeToLand() {
-    const h0 = H(p.x, p.z);
+    const h0 = H(p.x, p.z, p.y);
     return (vel.y + Math.sqrt(Math.max(0, vel.y * vel.y + 2 * G * (p.y - h0)))) / G;
   }
   function balanceStep(o, dt, hard) {
@@ -631,19 +680,25 @@ async function init() {
     special = 0;
     renderHud();
     speed *= 0.3;
-    p.y = H(p.x, p.z);
+    p.y = H(p.x, p.z, p.y);
     say(text);
+    sfx.play('bail');
+    fell();
   }
   function stepBail(dt) {
     bailT += dt;
     speed = Math.max(0, speed - 5 * dt);
     const [fx, fz] = fwd(heading);
     const nx = p.x + fx * speed * dt, nz = p.z + fz * speed * dt;
-    if (H(nx, nz) - p.y < 0.3) { p.x = nx; p.z = nz; }
-    p.y = H(p.x, p.z);
+    if (!blocked(nx, nz, p.y)) { p.x = nx; p.z = nz; }
+    p.y = H(p.x, p.z, p.y);
     if (bailT > 1.4) {
       // fell on a ramp: get up at the bottom of it
-      if (p.y > 0.3 && hit.el) { const ux = -hit.el.s, uz = -hit.el.c; p.x += ux * 3.5; p.z += uz * 3.5; p.y = H(p.x, p.z); heading = Math.atan2(ux, uz); }
+      const el = hit.el;
+      if (el && !el.flat && el.prof(hit.lz) - (el.bot || 0) > 0.3) {
+        const ux = -el.s, uz = -el.c, tx = p.x + ux * 3.5, tz = p.z + uz * 3.5;
+        if (!blocked(tx, tz, el.bot || 0)) { p.x = tx; p.z = tz; p.y = H(tx, tz, (el.bot || 0) + 0.2); heading = Math.atan2(ux, uz); }
+      }
       mode = 'ground'; offset = 0; lastVy = 0; speed = 0;
     }
   }
@@ -658,6 +713,7 @@ async function init() {
       explode(new THREE.Vector3((p.x + b.g.position.x) / 2, p.y, (p.z + b.g.position.z) / 2));
       mode = 'respawn'; respawnT = 1.6;
       say('Crash out');
+      fell();
       return;
     }
     state = 'dead';
@@ -667,10 +723,27 @@ async function init() {
     tricks = []; renderCombo();
     balanceEl.classList.remove('is-on');
     explode(new THREE.Vector3((p.x + b.g.position.x) / 2, p.y, (p.z + b.g.position.z) / 2));
-    saveBest();
+    gameOver('Crash out');
+  }
+  // the metro comes through: same as a bomb, the train wins
+  function trainHit() {
+    rig.visible = false;
+    flip = grab = grind = man = null; tricks = []; used = new Map(); renderCombo();
+    balanceEl.classList.remove('is-on');
+    explode(p.clone().setY(p.y + 0.5));
+    if (easy) { mode = 'respawn'; respawnT = 1.6; say('Metro!'); fell(); return; }
+    state = 'dead';
+    gameOver('Metro!');
+  }
+  // Pro: the run is over; offer the score to the shared board
+  function gameOver(text) {
+    saveBest(); fell();
     panel.classList.add('is-over');
-    say('Crash out', 0);
-    setTimeout(() => { state = 'over'; say(coarse ? 'Dokun · tekrar' : 'Boşluk · tekrar', 0, 'tr'); panel.classList.remove('is-over'); }, 2200);
+    say(text, 0);
+    setTimeout(() => {
+      state = 'over'; say(coarse ? 'Dokun · tekrar' : 'Boşluk · tekrar', 0, 'tr'); panel.classList.remove('is-over');
+      board.offer();
+    }, 2200);
   }
   function saveBest() {
     if (score > best) { best = score; localStorage.setItem(bestKey(), best); bestEl.textContent = best; }
@@ -688,7 +761,7 @@ async function init() {
         place(b);
         b.g.rotation.z = Math.sin(t * 7 + b.seed) * 0.1;
       }
-      if (state === 'run' && mode !== 'bail' && mode !== 'respawn' && Math.hypot(p.x - b.x, p.z - b.z) < BOMB_R + BODY_R && p.y - b.g.position.y < CLEAR) die(b);
+      if (state === 'run' && mode !== 'bail' && mode !== 'respawn' && Math.hypot(p.x - b.x, p.z - b.z) < BOMB_R + BODY_R && p.y - b.g.position.y < CLEAR && p.y - b.g.position.y > -1.2) die(b);
     }
   }
   function stepLetters() {
@@ -697,8 +770,8 @@ async function init() {
       if (Math.hypot(p.x - l.x, p.z - l.z) < 1.3 && Math.abs(p.y + 1 - l.y) < 1.4) {
         l.got = true; l.s.visible = false;
         letterEls['CRASH'.indexOf(l.ch)]?.classList.add('is-got');
-        if (letters.every((x) => x.got)) { score += 2500; earn(2500); scoreEl.textContent = score; say('C-R-A-S-H +2500', 1.4); }
-        else say(l.ch, 0.6);
+        if (letters.every((x) => x.got)) { score += 2500; earn(2500); scoreEl.textContent = score; say('C-R-A-S-H +2500', 1.4); sfx.play('crash'); mission('crash'); }
+        else { say(l.ch, 0.6); sfx.play('letter'); }
       }
     }
   }
@@ -720,7 +793,7 @@ async function init() {
       if (charge >= 0) charge += dt;
       specialCd -= dt;
       // watchdog: lost in space, flying forever or pushing against something without moving -> back to a safe spot
-      if (!Number.isFinite(p.x + p.y + p.z) || p.y > 30 || (mode === 'air' && airT > 5)) rescue();
+      if (!Number.isFinite(p.x + p.y + p.z) || p.y > 30 || p.y < -20 || (mode === 'air' && airT > 5)) rescue();
       if (mode === 'ground' && pushing) {
         stuckT += dt;
         if (stuckT > 2.5) { if (p.distanceTo(stuckAt) < 0.3) rescue(); stuckT = 0; stuckAt.copy(p); }
@@ -729,22 +802,35 @@ async function init() {
       rollerT -= dt;
       if (rollerT <= 0 && bombs.filter((b) => b.lane).length < 6) { addRoller(); rollerT = 18; }
       upT += dt;
+      if (mode !== 'respawn' && mode !== 'bail') {
+        streak += dt;
+        if (streak >= 60) mission('up');
+      }
+      const Z = world?.zones;
+      if (Z && mode === 'ground') {
+        const inZ = (r) => p.x > r[0] && p.x < r[2] && p.z > r[1] && p.z < r[3];
+        if (p.y > 3 && inZ(Z.deck)) mission('deck');
+        else if (p.y < -4 && p.y > -5 && inZ(Z.metro)) mission('metro');
+        else if (p.y < -5.5 && p.z > Z.sewer[1] + 4 && inZ(Z.sewer)) mission('sewer');
+      }
     }
     stepBombs(dt, runT);
+    if (state === 'run' && mode !== 'respawn' && mode !== 'bail' && world?.trainHits(p)) trainHit();
     updateFx(dt);
   }
 
   // ---------- rescue: back to the nearest open spot, away from bombs ----------
-  const SAFE = [[0, 21], [0, 14], [-8, 8], [8, 9], [14, 10], [-14, 0], [6, -12], [-8, -10], [16, -2], [-17, 21], [13, 22], [-4, 2], [-6, -20], [10, -20]];
+  const SAFE = [[0, 21], [0, 14], [-8, 8], [8, 9], [14, 10], [-14, 0], [6, -12], [-8, -10], [16, -2], [-17, 21], [13, 22], [-4, 2], [-6, -20], [10, -20], [34, -4], [50, -6], [56, 10], [36, -20, 3.4], [42, -16, 3.4], [44, 6, -4.5], [56, 6, -4.5], [51, 25, -6.2]];
   function rescue(quiet = false) {
     if (state !== 'run') return;
     let bestD = Infinity, spot = SAFE[0];
     for (const s2 of SAFE) {
-      if (bombs.some((b) => b.alive && Math.hypot(b.x - s2[0], b.z - s2[1]) < 3)) continue;
-      const d = Math.hypot(p.x - s2[0], p.z - s2[1]);
+      const sy = s2[2] || 0;
+      if (bombs.some((b) => b.alive && Math.hypot(b.x - s2[0], b.z - s2[1]) < 3 && Math.abs(b.lvl - sy) < 1)) continue;
+      const d = Math.hypot(p.x - s2[0], p.z - s2[1], (p.y - sy) * 3);
       if (d < bestD) { bestD = d; spot = s2; }
     }
-    p.set(spot[0], H(spot[0], spot[1]), spot[1]); vel.set(0, 0, 0);
+    p.set(spot[0], H(spot[0], spot[1], (spot[2] || 0) + 0.3), spot[1]); vel.set(0, 0, 0); camY = p.y;
     heading = Math.atan2(-spot[0], -spot[1] || -1); camYaw = heading;
     offset = 0; speed = 0; lastVy = 0; autoRot = 0; spinAcc = 0;
     flip = grab = grind = man = null; manualArmed = false; charge = -1;
@@ -752,11 +838,14 @@ async function init() {
     mode = 'ground';
     rig.visible = true;
     stuckT = 0; stuckAt.copy(p);
-    if (!quiet) say('↺');
+    if (!quiet) { say('↺'); fell(); }
   }
 
   // ---------- input ----------
   function press(a) {
+    if (a === 'sound') { toggleSound(); return; }
+    if (state === 'board') { if (a === 'board' || a === 'grab') board.close(); return; }
+    if (a === 'board') { if (state !== 'shop') board.open(); return; }
     if (state === 'shop') { storeNav(a); return; }
     if (a === 'enter') { if (nearShop()) openStore(); return; }
     if (a === 'pause') { togglePause(); return; }
@@ -769,10 +858,12 @@ async function init() {
     else if (a === 'flip' && mode === 'air' && !flip && !grab) {
       const [name, pts, dur] = FLIPS[d];
       flip = { kind: name, name, pts, t: 0, dur };
+      sfx.play('flip');
     } else if (a === 'grab' && mode === 'air' && !flip && !grab) {
       grab = { name: GRABS[d], t: 0, k: 0, held: true };
     } else if (a === 'special' && mode === 'air' && special >= 1 && !flip && !grab) {
       flip = { kind: 'Double Kickflip', name: 'Crash Out', pts: 1500, t: 0, dur: 0.8, special: true };
+      sfx.play('flip');
     } else if (a === 'grind') {
       grindDir = d;
       if (mode === 'air') { grindWant = true; manualArmed = true; }
@@ -793,10 +884,13 @@ async function init() {
   let active = false, visible = false;
   addEventListener('keydown', (e) => {
     if (!active) return;
+    if (e.target.closest?.('input, textarea')) return;          // typing a nickname
+    sfx.unlock();
     const a = Object.keys(KEYS).find((k) => KEYS[k].includes(e.code));
     if (state === 'shop' && e.code === 'Escape') { e.preventDefault(); closeStore(); return; }
+    if (state === 'board' && e.code === 'Escape') { e.preventDefault(); board.close(); return; }
     if (!a) return;
-    if (state === 'run' || state === 'shop' || a === 'jump') e.preventDefault();
+    if (state === 'run' || state === 'shop' || state === 'board' || a === 'jump') e.preventDefault();
     keys.add(e.code);
     if (!e.repeat) press(a);
   });
@@ -806,6 +900,7 @@ async function init() {
     if (a && !held(a)) release(a);
   });
   addEventListener('blur', () => { keys.clear(); charge = -1; if (grab) grab.held = false; });
+  panel.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
   canvas.addEventListener('pointerdown', () => { if (state === 'pause') togglePause(); else if (state !== 'run' && state !== 'shop') press('jump'); });
   pad.querySelectorAll('[data-act]').forEach((btn) => {
     const act = btn.dataset.act;
@@ -820,7 +915,7 @@ async function init() {
   });
 
   // ---------- frame ----------
-  let camYaw = heading, camY = 0;
+  let camYaw = heading, camY = 0, camBack = 1;
   const look = new THREE.Vector3();
   const rs = { mode: 'ground', crouch: 0, steer: 0, speed: 0, push: false, pushPhase: 0, grab: null, grabK: 0, flip: null,
     grind: null, balance: 0, land: 0, bail: 0, special: 0, nose: false, airT: 0 };
@@ -833,8 +928,8 @@ async function init() {
     const [bx, bz] = fwd(heading + offset);
     let pitch = 0, roll = 0;
     if (mode === 'ground' || mode === 'manual') {
-      pitch = -Math.atan((H(p.x + bx * 0.4, p.z + bz * 0.4) - H(p.x - bx * 0.4, p.z - bz * 0.4)) / 0.8);
-      roll = Math.atan((H(p.x + bz * 0.3, p.z - bx * 0.3) - H(p.x - bz * 0.3, p.z + bx * 0.3)) / 0.6) - steerNow * Math.min(1, speed / 10) * 0.2;
+      pitch = -Math.atan((H(p.x + bx * 0.4, p.z + bz * 0.4, p.y) - H(p.x - bx * 0.4, p.z - bz * 0.4, p.y)) / 0.8);
+      roll = Math.atan((H(p.x + bz * 0.3, p.z - bx * 0.3, p.y) - H(p.x - bz * 0.3, p.z + bx * 0.3, p.y)) / 0.6) - steerNow * Math.min(1, speed / 10) * 0.2;
       if (mode === 'manual') roll += man.b * 0.25;
     } else if (mode === 'grind') {
       roll = grind.b * 0.45;
@@ -853,7 +948,7 @@ async function init() {
     rs.land = Math.max(0, squash) * 3; rs.bail = bailT; rs.special = specialFx; rs.nose = man?.nose || false; rs.airT = airT;
     rider.update(dt, rs);
     // blob shadow on whatever is below
-    const gh = H(p.x, p.z);
+    const gh = H(p.x, p.z, p.y);
     blob.position.set(p.x, gh + 0.03, p.z);
     blob.scale.setScalar(Math.max(0.35, 1 - (p.y - gh) * 0.25));
     blob.visible = rig.visible;
@@ -880,9 +975,20 @@ async function init() {
     camYaw += wrap(heading - camYaw) * (1 - Math.exp(-dt * follow));
     camY += (p.y - camY) * (1 - Math.exp(-dt * (mode === 'air' ? 3 : 2.4)));
     const [fx, fz] = fwd(camYaw);
-    const L = A - 0.7;
-    const cx = clamp(p.x - fx * 6 + fz * 0.6, -L, L), cz = clamp(p.z - fz * 6 - fx * 0.6, -L, L);
-    camera.position.set(cx, Math.max(camY + 2.6, H(cx, cz) + 1.6), cz);
+    let cx = p.x - fx * 6 + fz * 0.6, cz = p.z - fz * 6 - fx * 0.6;
+    let cy = Math.max(camY + 2.6, H(cx, cz, camY + 2.6) + 1.6);
+    const roof = ceil(p.x, p.z, p.y + 0.5);
+    if (cy > roof - 0.25) cy = roof - 0.25;
+    // walk out from the head and stop short of anything solid
+    const hx = p.x, hy = Math.min(p.y + 1.3, roof - 0.3), hz = p.z;
+    let k = 1;
+    for (let i = 1; i <= 14; i++) {
+      const t = i / 14;
+      if (inside(hx + (cx - hx) * t, hy + (cy - hy) * t, hz + (cz - hz) * t)) { k = Math.max(0.12, (i - 1.5) / 14); break; }
+    }
+    camBack += (k - camBack) * (1 - Math.exp(-dt * (k < camBack ? 30 : 4)));
+    cx = hx + (cx - hx) * camBack; cy = hy + (cy - hy) * camBack; cz = hz + (cz - hz) * camBack;
+    camera.position.set(cx, cy, cz);
     look.set(p.x + fx * 3, camY + 1.2, p.z + fz * 3);
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake;
@@ -962,11 +1068,13 @@ async function init() {
     updateCamera(dt);
     sky?.update(dt, camera);
     park.shop?.spin(dt);
+    world?.update(dt);
     if (state === 'run' && active) {
       if (store.fx.has('fx-sparks') && mode === 'grind') { const [fx0, fz0] = fwd(heading); fxDir.set(fx0, 0, fz0); fxAt.set(p.x, p.y + 0.04, p.z); fx.spark(fxAt, fxDir); }
       if (store.fx.has('fx-trail') && (mode === 'ground' || mode === 'manual') && speed > 4) { fxAt.set(p.x, p.y + 0.08, p.z); fx.trail(fxAt, dt); }
     }
     fx.update(dt);
+    sfx.update(state === 'run' && active && (mode === 'ground' || mode === 'manual'), speed, state === 'run' && active && mode === 'grind', false);
     const near = nearShop();
     if (near !== wasNear) { wasNear = near; enterBtn.hidden = !near; if (near) enterBtn.querySelector('b').textContent = store.wallet.toLocaleString('tr-TR'); }
     renderer.render(scene, camera);
@@ -982,12 +1090,13 @@ async function init() {
   // test hook (only with ?skatetest in the address): a view of the run for automated checks
   if (new URLSearchParams(location.search).has('skatetest')) {
     window.__skate = {
-      get s() { return { state, mode, p: p.toArray().map((v) => +v.toFixed(2)), speed: +speed.toFixed(2), offset: +offset.toFixed(2), score, tricks: tricks.map((t) => t.name), live: comboText, special, time: +upT.toFixed(1), letters: letters.filter((l) => l.got).map((l) => l.ch).join('') }; },
-      set(x, z, h, sp) { p.set(x, H(x, z), z); heading = h; camYaw = h; speed = sp; mode = 'ground'; lastVy = 0; },
+      get s() { return { state, mode, p: p.toArray().map((v) => +v.toFixed(2)), speed: +speed.toFixed(2), offset: +offset.toFixed(2), score, tricks: tricks.map((t) => t.name), live: comboText, special, time: +upT.toFixed(1), up: +streak.toFixed(1), bestUp, mission: missions.index, letters: letters.filter((l) => l.got).map((l) => l.ch).join('') }; },
+      set(x, z, h, sp, y = 0.5) { p.set(x, H(x, z, y), z); camY = p.y; heading = h; camYaw = h; speed = sp; mode = 'ground'; lastVy = 0; },
       special(v) { special = v; },
       view(v) { testView = v; },
       sky(i) { sky?.force(i); },
       freeze(v) { if (v) state = 'idle'; },
+      world, H, blocked,
     };
   }
 
@@ -1020,7 +1129,7 @@ async function init() {
     before = state; state = 'shop';
     keys.clear(); charge = -1; speed = 0; pushing = false; vel.set(0, 0, 0);
     if (tricks.length) { tricks = []; used = new Map(); renderCombo(); }
-    p.set(-A + 1.5, H(-A + 1.5, doorZ + 1.2), doorZ + 1.2);
+    p.set(-A + 1.5, H(-A + 1.5, doorZ + 1.2, 0.5), doorZ + 1.2);
     heading = Math.atan2(SHOP_CAM.x - p.x, SHOP_CAM.z - p.z); offset = 0;
     msgEl.classList.remove('is-on');
     enterBtn.hidden = true; wasNear = false;
@@ -1058,8 +1167,9 @@ async function init() {
   }
   function choose(it) {
     if (!store.owned.has(it.id)) {
-      if (store.wallet < it.price) { storeMsg(`${(it.price - store.wallet).toLocaleString('tr-TR')} puan daha lazım`); return; }
+      if (store.wallet < it.price) { storeMsg(`${(it.price - store.wallet).toLocaleString('tr-TR')} puan daha lazım`); sfx.play('deny'); return; }
       store.wallet -= it.price; store.owned.add(it.id);
+      sfx.play('buy');
       if (it.cat === 'fx') store.fx.add(it.id); else store.wear[it.cat] = it.id;
       storeMsg(`${it.name} senin`);
     } else if (it.cat === 'fx') {
@@ -1088,6 +1198,21 @@ async function init() {
   $('.game__leave').addEventListener('click', closeStore);
   if (hasPad()) enterBtn.querySelector('kbd').textContent = 'LB';
   else if (coarse) enterBtn.querySelector('kbd').hidden = true;
+
+  // ---------- sound toggle, train horn, the shared scoreboard ----------
+  function toggleSound() { sfx.setMuted(!sfx.muted); soundBtn.setAttribute('aria-pressed', String(!sfx.muted)); }
+  soundBtn.setAttribute('aria-pressed', String(!sfx.muted));
+  soundBtn.addEventListener('click', (e) => { sfx.unlock(); toggleSound(); e.currentTarget.blur(); });
+  if (world) world.train.onWarn = () => { if (p.x > 24 && p.y < 1) sfx.play('horn'); };
+  const board = buildBoard(panel, {
+    open() { before = state === 'run' ? 'pause' : state; if (state === 'run') { keys.clear(); charge = -1; } state = 'board'; panel.classList.add('is-board'); },
+    close() { state = before === 'board' ? 'idle' : before; panel.classList.remove('is-board'); canvas.focus({ preventScroll: true }); if (state === 'pause') say(coarse ? 'Durdu · dokun devam' : 'Durdu · P devam', 0, 'tr'); },
+    mode: () => (easy ? 'easy' : 'pro'),
+    mine: () => ({ score: best, up: bestUp, mode: easy ? 'easy' : 'pro' }),
+    fmtTime,
+  });
+  $('.game__boardbtn').addEventListener('click', (e) => { e.currentTarget.blur(); if (state === 'board') board.close(); else if (state !== 'shop') board.open(); });
+  renderMission();
 
   reset();
   resize();

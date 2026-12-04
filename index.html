@@ -17,7 +17,7 @@
 
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/yvq5ilh.css">
-  <link rel="stylesheet" href="assets/css/style.css?v=8">
+  <link rel="stylesheet" href="assets/css/style.css?v=9">
 
   <script type="importmap">
     { "imports": {
@@ -139,7 +139,7 @@
         <div class="game__hud">
           <span class="game__score">0</span>
           <span class="game__letters" lang="en" aria-label="C R A S H harfleri"><b>C</b><b>R</b><b>A</b><b>S</b><b>H</b></span>
-          <span class="game__right"><span class="game__time" lang="en" title="Ayakta kalma süresi">0:00</span><span class="game__best-wrap">en iyi <span class="game__best">0</span></span></span>
+          <span class="game__right"><span class="game__time" lang="en" title="Ayakta kalma süresi">0:00</span><span class="game__best-wrap">en iyi <span class="game__best">0</span> · rekor <span class="game__uprec" lang="en">0:00</span></span></span>
         </div>
         <div class="game__stage">
           <canvas class="game__canvas" tabindex="-1" aria-label="3D kaykay parkı: oklar ya da WASD ile sür, boşluk ile ollie"></canvas>
@@ -151,6 +151,29 @@
               <button type="button" data-mode="pro" aria-pressed="false">Pro</button>
             </div>
             <button type="button" class="game__rescue" title="Takıldıysan en yakın güvenli noktaya dön (R)">↺ Kurtar</button>
+            <button type="button" class="game__icon game__sound" aria-pressed="true" title="Ses (M)" aria-label="Ses">♪</button>
+            <button type="button" class="game__icon game__boardbtn" title="Skor tablosu (T)" aria-label="Skor tablosu">#</button>
+          </div>
+          <p class="game__mission" aria-live="polite"></p>
+          <div class="game__board" role="dialog" aria-label="Skor tablosu" hidden>
+            <div class="game__store-head">
+              <h3>SKOR TABLOSU</h3>
+              <div class="game__board-tabs" role="tablist">
+                <button type="button" role="tab" data-bm="easy" aria-selected="true">Kolay</button>
+                <button type="button" role="tab" data-bm="pro" aria-selected="false">Pro</button>
+              </div>
+            </div>
+            <ol class="game__rows"></ol>
+            <form class="game__submit" hidden>
+              <p class="game__submit-score"></p>
+              <label><span>Takma ad</span><input name="nick" maxlength="16" autocomplete="nickname" spellcheck="false" required></label>
+              <button type="submit">Gönder</button>
+            </form>
+            <p class="game__store-note game__board-note" aria-live="polite"></p>
+            <div class="game__store-foot">
+              <span class="game__board-hint">Skorlar herkese açık · takma ad kullan</span>
+              <button type="button" class="game__board-close">Kapat</button>
+            </div>
           </div>
           <button type="button" class="game__enter" hidden>İçeri gir <kbd>F</kbd><small><b>0</b> puan</small></button>
           <div class="game__store" role="dialog" aria-label="Tabak//Trafik dükkanı" hidden>
@@ -211,6 +234,6 @@
 
   <script src="assets/js/main.js?v=2" defer></script>
   <script type="module" src="assets/js/hero3d.js?v=12"></script>
-  <script type="module" src="assets/js/skate3d.js?v=7"></script>
+  <script type="module" src="assets/js/skate3d.js?v=8"></script>
 </body>
 </html>

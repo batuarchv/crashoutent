@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import * as art from './art.js?v=2';
 import { buildShopfront } from './shopfront.js?v=2';
+import { buildWorld } from './world.js?v=1';
 
 export const A = 26;                       // arena half size (m)
 const IMG = 'assets/img/';
@@ -34,9 +35,6 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   // texture coordinates are in metres; one ramp tile is 2 m, one wall tile 4 m
   M.ramp.map.repeat.set(0.5, 0.5); M.side.map.repeat.set(0.5, 1); M.ledge.map.repeat.set(0.5, 0.5); M.wall.map.repeat.set(0.25, 0.25);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * A + 14, 2 * A + 14), M.ground);
-  ground.rotation.x = -Math.PI / 2;
-  scene.add(ground);
 
   // ---------- rideable solids ----------
   const els = [], rails = [], letters = [];
@@ -53,18 +51,19 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
       s += ds;
     }
     gTop.push(pos.length / 3);
+    const B = o.bot || 0;
     for (const x of [-W2, W2]) {                               // the two sides
       for (let i = 0; i < pts.length - 1; i++) {
         const [z0, h0] = pts[i], [z1, h1] = pts[i + 1];
-        const a = [x, 0, z0], b = [x, 0, z1], c = [x, h1, z1], d = [x, h0, z0];
+        const a = [x, B, z0], b = [x, B, z1], c = [x, h1, z1], d = [x, h0, z0];
         if (x < 0) quad(a, b, c, d, [z0, 0], [z1, 0], [z1, h1], [z0, h0]);
         else quad(b, a, d, c, [z1, 0], [z0, 0], [z0, h0], [z1, h1]);
       }
     }
     for (const [i, sgn] of [[0, -1], [pts.length - 1, 1]]) {   // end faces
       const [z, h] = pts[i];
-      if (h < 0.01) continue;
-      const a = [-W2, 0, z], b = [W2, 0, z], c = [W2, h, z], d = [-W2, h, z];
+      if (h - B < 0.01) continue;
+      const a = [-W2, B, z], b = [W2, B, z], c = [W2, h, z], d = [-W2, h, z];
       if (sgn > 0) quad(a, b, c, d, [-W2, 0], [W2, 0], [W2, h], [-W2, h]);
       else quad(b, a, d, c, [W2, 0], [-W2, 0], [-W2, h], [W2, h]);
     }
@@ -81,20 +80,69 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     return mesh;
   }
   function addEl(o, top = M.ramp, side = M.side) {
-    o.c = Math.cos(o.a); o.s = Math.sin(o.a);
-    els.push(o);
+    addSolid(o);
     return profileMesh(o, top, side);
   }
-  // height of the park at (x, z); also reports which solid it is (for vert launches)
+  // a solid with no mesh of its own (walls, slabs drawn some other way)
+  function addSolid(o) {
+    o.c = Math.cos(o.a || 0); o.s = Math.sin(o.a || 0); o.bot = o.bot || 0;
+    els.push(o);
+    return o;
+  }
+  // an axis-aligned block from bot to top, as a solid
+  const block = (x0, z0, x1, z1, bot, top) => addSolid({ cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, a: 0, W: Math.abs(x1 - x0), z0: -Math.abs(z1 - z0) / 2, z1: Math.abs(z1 - z0) / 2, prof: () => top, bot, flat: top });
+
+  // ---------- the park in layers ----------
+  // The street is a slab (top 0, underside -0.5) everywhere except in the holes cut for the way down.
+  // Solids stack: H(x, z, y) is the highest surface you can stand on from height y (a step of STEP
+  // at most), blocked() says a solid is in the way of the body, ceil() is the underside above you.
+  const STEP = 0.45, BODY = 1.5, SLAB = -0.5;
+  const holes = [];
+  const inHole = (x, z) => holes.some((h) => x > h[0] && x < h[2] && z > h[1] && z < h[3]);
   const hit = { el: null, lz: 0 };
-  function H(x, z) {
-    let h = 0; hit.el = null;
+  const local = (o, x, z) => {
+    const dx = x - o.cx, dz = z - o.cz;
+    const lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c;
+    return Math.abs(lx) <= o.W / 2 && lz >= o.z0 && lz <= o.z1 ? lz : null;
+  };
+  function H(x, z, y = 1e9) {
+    let h = -60; hit.el = null;
+    if (y + STEP >= 0 && !inHole(x, z)) h = 0;
     for (const o of els) {
-      const dx = x - o.cx, dz = z - o.cz;
-      const lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c;
-      if (Math.abs(lx) <= o.W / 2 && lz >= o.z0 && lz <= o.z1) { const v = o.prof(lz); if (v > h) { h = v; hit.el = o; hit.lz = lz; } }
+      const lz = local(o, x, z);
+      if (lz === null) continue;
+      const v = o.prof(lz);
+      if (v <= y + STEP && v > h) { h = v; hit.el = o; hit.lz = lz; }
     }
     return h;
+  }
+  function blocked(x, z, y) {
+    if (y < -STEP && y + BODY > SLAB && !inHole(x, z)) return true;          // head into the street from below
+    for (const o of els) {
+      if (o.bot >= y + BODY) continue;
+      const lz = local(o, x, z);
+      if (lz !== null && o.prof(lz) > y + STEP) return true;
+    }
+    return false;
+  }
+  function ceil(x, z, y) {
+    let c = 1e9;
+    if (y < SLAB && !inHole(x, z)) c = SLAB;
+    for (const o of els) {
+      if (o.bot < y + 0.3 || o.bot >= c) continue;
+      if (local(o, x, z) !== null) c = o.bot;
+    }
+    return c;
+  }
+  // is a point inside anything (for the camera)
+  function inside(x, y, z) {
+    if (y < 0 && y > SLAB && !inHole(x, z)) return true;
+    for (const o of els) {
+      if (y <= o.bot) continue;
+      const lz = local(o, x, z);
+      if (lz !== null && y < o.prof(lz)) return true;
+    }
+    return false;
   }
   const coping = (mesh, W, lz, h) => {
     const c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, W, 6), M.coping);
@@ -105,17 +153,17 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   const arc = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
 
   // quarter pipe: a circular transition up to 70 degrees, a short deck behind it; lz = 0 is the lip
-  function quarter(cx, cz, a, W, Hq = 2.2, deck = 1.2) {
+  function quarter(cx, cz, a, W, Hq = 2.2, deck = 1.2, base = 0) {
     const th = (70 * Math.PI) / 180, R = Hq / (1 - Math.cos(th)), run = R * Math.sin(th);
-    const prof = (lz) => (lz >= 0 ? Hq : R - Math.sqrt(Math.max(0, R * R - (lz + run) ** 2)));
+    const prof = (lz) => base + (lz >= 0 ? Hq : R - Math.sqrt(Math.max(0, R * R - (lz + run) ** 2)));
     const xs = [...arc(10, (t) => -run + run * t), deck];
-    const m = addEl({ cx, cz, a, W, z0: -run, z1: deck, xs, prof, vert: true }, M.ramp, M.side);
-    coping(m, W, 0.02, Hq);
+    const m = addEl({ cx, cz, a, W, z0: -run, z1: deck, xs, prof, vert: true, bot: base }, M.ramp, M.side);
+    coping(m, W, 0.02, base + Hq);
     return { run, Hq };
   }
-  const kicker = (cx, cz, a, W = 3, L = 3.2, Hk = 1.1) => {
-    const prof = (lz) => Hk * Math.pow(Math.max(0, (lz + L / 2) / L), 1.7);
-    coping(addEl({ cx, cz, a, W, z0: -L / 2, z1: L / 2, xs: arc(8, (t) => -L / 2 + L * t), prof }), W, L / 2 - 0.04, Hk);
+  const kicker = (cx, cz, a, W = 3, L = 3.2, Hk = 1.1, base = 0) => {
+    const prof = (lz) => base + Hk * Math.pow(Math.max(0, (lz + L / 2) / L), 1.7);
+    coping(addEl({ cx, cz, a, W, z0: -L / 2, z1: L / 2, xs: arc(8, (t) => -L / 2 + L * t), prof, bot: base }), W, L / 2 - 0.04, base + Hk);
   };
   const funbox = (cx, cz, a, P = 5, R = 2.6, Hf = 0.9, W = 4) => {
     const prof = (lz) => (Math.abs(lz) <= P / 2 ? Hf : Hf * (1 - (Math.abs(lz) - P / 2) / R));
@@ -126,9 +174,9 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     const len = Math.hypot(bx - ax, bz - az);
     return { ax, az, ux: (bx - ax) / len, uz: (bz - az) / len, len, h, kind };
   };
-  const ledge = (ax, az, bx, bz, h = 0.5, W = 0.9) => {
+  const ledge = (ax, az, bx, bz, h = 0.5, W = 0.9, base = 0) => {
     const r = railData(ax, az, bx, bz, h, 'ledge');
-    const m = addEl({ cx: (ax + bx) / 2, cz: (az + bz) / 2, a: Math.atan2(r.ux, r.uz), W, z0: -r.len / 2, z1: r.len / 2, xs: [-r.len / 2, r.len / 2], prof: () => h }, M.ledge, M.ledge);
+    const m = addEl({ cx: (ax + bx) / 2, cz: (az + bz) / 2, a: Math.atan2(r.ux, r.uz), W, z0: -r.len / 2, z1: r.len / 2, xs: [-r.len / 2, r.len / 2], prof: () => h, bot: base }, M.ledge, M.ledge);
     for (const sx of [-1, 1]) {
       const e = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, r.len), M.coping);
       e.position.set(sx * (W / 2 - 0.03), h - 0.03, 0);
@@ -136,7 +184,7 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     }
     rails.push(r);
   };
-  const rail = (ax, az, bx, bz, h = 0.6) => {
+  const rail = (ax, az, bx, bz, h = 0.6, base = 0) => {
     const r = railData(ax, az, bx, bz, h, 'rail');
     rails.push(r);
     const g = new THREE.Group();
@@ -148,8 +196,8 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     g.add(bar);
     const n = Math.max(2, Math.round(r.len / 3) + 1);
     for (let i = 0; i < n; i++) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h, 5), M.metal);
-      post.position.set(0, h / 2, -r.len / 2 + 0.3 + ((r.len - 0.6) * i) / (n - 1));
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h - base, 5), M.metal);
+      post.position.set(0, base + (h - base) / 2, -r.len / 2 + 0.3 + ((r.len - 0.6) * i) / (n - 1));
       g.add(post);
     }
     scene.add(g);
@@ -171,26 +219,35 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
 
   // ---------- walls, backdrop, the shop ----------
   const wallH = 3.6;
-  const wallBox = (x0, z0, x1, z1, h = wallH, mat = M.wall) => {
+  const wallBox = (x0, z0, x1, z1, h = wallH, mat = M.wall, y0 = 0) => {
     const w = Math.abs(x1 - x0) || 0.6, d = Math.abs(z1 - z0) || 0.6;
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    block(mx - w / 2, mz - d / 2, mx + w / 2, mz + d / 2, y0, y0 + h);
     const g = new THREE.BoxGeometry(w, h, d);
     // world-space UVs so the blocks keep their size on every face
     const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
     for (let i = 0; i < p.count; i++) {
       const ax = Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) + (z0 + z1) / 2 : p.getX(i) + (x0 + x1) / 2;
-      uv.setXY(i, ax, p.getY(i) + h / 2);
+      uv.setXY(i, ax, p.getY(i) + h / 2 + y0);
     }
     const m = new THREE.Mesh(g, mat);
-    m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2);
+    m.position.set((x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2);
     scene.add(m);
     return m;
   };
   const W0 = A + 0.3;
   wallBox(-W0, -W0, W0, -W0, 5.2);               // north, tall behind the quarter pipe
   wallBox(-W0, W0, W0, W0, 1.4);                 // south (low, the camera looks over it)
-  wallBox(W0, -W0, W0, W0, 5.2);                 // east
+  wallBox(W0, -W0, W0, -24, 5.2);                // east, with a gap through to the east yard
+  wallBox(W0, -10.5, W0, W0, 5.2);
+  wallBox(W0, -24, W0, -10.5, 2.2, M.wall, 3.0); // lintel over the gap, under the upper deck
   wallBox(-W0, -W0, -W0, -7.5);                  // west, either side of the shop
   wallBox(-W0, 7.5, -W0, W0);
+  block(-W0 - 6.2, -7.5, -W0 + 0.22, 7.5, 0, 6.4);      // the shop and its chain-link front
+  // the outer walls keep going up as invisible solids, so nothing flies out of the park
+  const fence = (x0, z0, x1, z1) => block(Math.min(x0, x1) - 0.3, Math.min(z0, z1) - 0.3, Math.max(x0, x1) + 0.3, Math.max(z0, z1) + 0.3, 0, 30);
+  fence(-W0, -W0, 60.3, -W0); fence(-W0, W0, W0, W0); fence(-W0, -W0, -W0, W0);
+  fence(W0, -10.5, W0, W0); fence(W0, -W0, W0, -24);
 
   // dark city blocks beyond the walls with a few lit windows
   const winC = (() => {
@@ -205,7 +262,7 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   })();
   const cityMat = lam({ color: '#ffffff', map: art.tex(winC, { repeat: [1, 1] }), emissive: '#ffffff', emissiveMap: art.tex(winC, { repeat: [1, 1] }), emissiveIntensity: 0.9 });
   const rc = art.rng(5);
-  for (const [x, z, w, d] of [[-18, -40, 14, 8], [0, -44, 12, 10], [17, -39, 12, 8], [40, -12, 8, 16], [41, 12, 8, 14], [-42, -22, 10, 14], [-41, 24, 8, 12]]) {
+  for (const [x, z, w, d] of [[-18, -40, 14, 8], [0, -44, 12, 10], [17, -39, 12, 8], [46, -40, 14, 8], [70, -8, 8, 16], [69, 14, 8, 14], [40, 30, 16, 8], [14, 40, 12, 8], [-42, -22, 10, 14], [-41, 24, 8, 12]]) {
     const h = 10 + rc() * 16;
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cityMat);
     const g = b.geometry.attributes.uv;
@@ -294,15 +351,15 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     { img: mascots[4], u: 0.93, y: 3.6, s: 2.2 },
     { text: '34', fill: piecePalette[3], u: 0.04, y: 3.6, s: 1.8 },
   ] }), LEN, 5.2, 0, 2.6, N, 0);
-  // east: behind the second quarter pipe (z -8..14) and along the run
-  paint(paintWall(LEN, 5.2, 202, { from: 0, to: 5.2, tags: 50, stickers: 18, pieces: [
+  // east: behind the second quarter pipe (z -8..14) and along the run, south of the gap
+  paint(paintWall(36.5, 5.2, 202, { from: 0, to: 5.2, tags: 50, stickers: 18, pieces: [
     { img: se7en, fill: piecePalette[2], line: '#cc3300', u: 0.55, y: 3.7, s: 6.5, aspect: 0.3 },
     { text: 'C//O', fill: piecePalette[3], u: 0.2, y: 1.6, s: 3, haze: 'rgba(200,255,60,1)' },
     { img: mascots[8], u: 0.08, y: 1.7, s: 2.4 },
     { img: mascots[3], u: 0.88, y: 1.6, s: 2.2 },
     { text: 'BOMB', fill: piecePalette[0], u: 0.33, y: 3.9, s: 2.6 },
     { img: mascots[6], u: 0.73, y: 3.9, s: 2.0 },
-  ] }), LEN, 5.2, E, 2.6, 0, -Math.PI / 2);
+  ] }), 36.5, 5.2, E, 2.6, (W0 - 10.5) / 2 + 0.1, -Math.PI / 2);
   // west, either side of the shop
   const WL = W0 - 7.5;
   paint(paintWall(WL, 3.6, 303, { tags: 26, stickers: 18, pieces: [
@@ -331,6 +388,20 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   fbox('CO', piecePalette[0], -6, -Math.PI / 2, -2.01);
   fbox('SE7EN', piecePalette[2], -6, Math.PI / 2, 2.01);
 
+  // ---------- the east yard, the upper deck, the metro and the sewer ----------
+  const world = buildWorld({ scene, M, lam, FONT, A, W0, addEl, addSolid, block, holes, rails, railData, rail, ledge, quarter, kicker, coping, arc, wallBox, fence, paint, paintWall, piecePalette, imgs: { cover, ttSign, logo, sulga, se7en, mascots } });
+
+  // the street: one sheet with the holes cut out, UVs in metres
+  {
+    const sh = new THREE.Shape([new THREE.Vector2(-40, -52), new THREE.Vector2(72, -52), new THREE.Vector2(72, 40), new THREE.Vector2(-40, 40)]);
+    for (const [x0, z0, x1, z1] of holes) sh.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
+    const g = new THREE.ShapeGeometry(sh);
+    g.rotateX(-Math.PI / 2);
+    const gt = M.ground.map; gt.repeat.set(0.2, 0.2);
+    const ground = new THREE.Mesh(g, M.ground);
+    scene.add(ground);
+  }
+
   // ---------- props: lamps, cones, a dumpster ----------
   const glowTex = art.tex(art.glow(), { wrap: false, nearest: false });
   const lamp = (x, z) => {
@@ -346,6 +417,7 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     scene.add(g);
   };
   lamp(-A + 0.9, -A + 0.9); lamp(A - 0.9, -A + 0.9); lamp(A - 0.9, A - 0.9); lamp(-A + 0.9, A - 0.9);
+  lamp(59.4, -2); lamp(59.4, 13.4); lamp(27.5, 13.4);       // the east yard
   const coneMat = lam({ color: '#ff5a1f' }), stripe = lam({ color: '#f1ece4' });
   for (const [x, z] of [[-23.6, -9.2], [-23.0, 9.4], [-22.4, 9.9], [22.5, 22.5]]) {
     const c = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.6, 6), coneMat); c.position.set(x, 0.32, z);
@@ -364,7 +436,7 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   }
 
   // ---------- the C-R-A-S-H letters ----------
-  const LETTER_SPOTS = [['C', 1.1, 2.75, -6], ['R', 9, 4.2, -A + 1.5], ['A', 0, 2.6, 5.2], ['S', A - 1.5, 4.0, -1], ['H', 13.5, 1.6, 17]];
+  const LETTER_SPOTS = [['C', 1.1, 2.75, -6], ['R', 9, 4.2, -A + 1.5], ['A', 0, 2.6, 5.2], ['S', 40, 4.6, -18.5], ['H', 47, -4.6, -6.5]];
   for (const [ch, x, y, z] of LETTER_SPOTS) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.tex(art.letter(ch, FONT), { wrap: false }), transparent: true, alphaTest: 0.3 }));
     s.scale.setScalar(1.1);
@@ -376,5 +448,5 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   // a blob shadow material, shared
   const blobMat = new THREE.MeshBasicMaterial({ map: art.tex(art.blob(), { wrap: false, nearest: false }), transparent: true, depthWrite: false });
 
-  return { H, hit, els, rails, letters, blobMat, shopLight, qn, blade: null, shop: front, faceTex: art.tex(art.bombFace(), { wrap: true }) };
+  return { H, hit, blocked, ceil, inside, inHole, els, rails, letters, blobMat, shopLight, qn, blade: null, shop: front, world, faceTex: art.tex(art.bombFace(), { wrap: true }) };
 }
