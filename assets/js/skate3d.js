@@ -50,6 +50,11 @@ async function init() {
     ? '◀ ▶ dön · Ollie basılı tut, bırak · havada Flip, Grab, ◀ ▶ spin · Grind rayda, yerde manual · ◀ ▶ denge · ★ dolunca özel numara'
     : '← → dön · ↑ it · boşluk basılı tut, bırak: ollie · J flip · K grab (basılı) · L grind / manual · Q özel · yön + tuş = başka numara · havada ← → spin';
   if (coarse) pad.hidden = false;
+  const PAD_HINT = 'kol: sol çubuk / yön tuşları dön, ↑ it · ✕ / A basılı tut, bırak: ollie · ▢ / X flip · ◯ / B grab (basılı) · △ / Y grind / manual · R2 / RT özel · yön + tuş = başka numara';
+  const keyHint = hintEl.textContent;
+  const showPadHint = () => { hintEl.textContent = [...(navigator.getGamepads?.() || [])].some(Boolean) ? PAD_HINT : keyHint; };
+  addEventListener('gamepadconnected', showPadHint);
+  addEventListener('gamepaddisconnected', showPadHint);
 
   // ---------- renderer: low resolution, no shadow maps ----------
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -303,7 +308,8 @@ async function init() {
     left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
     jump: ['Space'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'],
   };
-  const held = (a) => touch[a] || KEYS[a].some((c) => keys.has(c));
+  const gp = {};                                         // what the controller holds right now
+  const held = (a) => touch[a] || gp[a] || KEYS[a].some((c) => keys.has(c));
   const dirNow = () => (held('up') ? 'up' : held('down') ? 'down' : held('left') ? 'left' : held('right') ? 'right' : 'none');
   const steerIn = () => (held('left') ? 1 : 0) - (held('right') ? 1 : 0);
 
@@ -794,11 +800,44 @@ async function init() {
   }
   addEventListener('resize', resize);
 
+  // ---------- controller (standard mapping: PlayStation / Xbox / Switch Pro) ----------
+  // ✕/A ollie, ▢/X flip, ◯/B grab, △/Y grind, R2/L2 special, Options/Start starts; stick or d-pad steers
+  const PAD_BTN = { jump: [0], grab: [1], flip: [2], grind: [3], special: [6, 7] };
+  const padWas = {};
+  function pollPad() {
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    const g = pads.find((x) => x.mapping === 'standard') || pads[0];
+    if (!g) return;
+    if (!padWas.seen) { padWas.seen = true; showPadHint(); }
+    const b = (i) => !!g.buttons[i]?.pressed;
+    const ax = g.axes[0] || 0, ay = g.axes[1] || 0, dz = 0.4;
+    const next = {
+      left: b(14) || ax < -dz, right: b(15) || ax > dz, up: b(12) || ay < -dz, down: b(13) || ay > dz,
+    };
+    for (const a in PAD_BTN) next[a] = PAD_BTN[a].some(b);
+    const startBtn = b(9);
+    if (!active) {                                     // only Start does anything while the game is off screen
+      if (startBtn && !padWas.start && visible) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      padWas.start = startBtn;
+      for (const a in next) gp[a] = false;
+      return;
+    }
+    for (const a in next) {
+      gp[a] = next[a];
+      if (next[a] && !padWas[a]) press(a);
+      else if (!next[a] && padWas[a] && !held(a)) release(a);
+      padWas[a] = next[a];
+    }
+    if (startBtn && !padWas.start && state !== 'run' && state !== 'dead') press('jump'), release('jump');
+    padWas.start = startBtn;
+  }
+
   let last = performance.now(), acc = 0, raf = 0, clock = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     clock += dt;
+    pollPad();
     if (active) {
       acc += dt;
       let n = 0;
