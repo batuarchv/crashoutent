@@ -56,14 +56,14 @@ async function init() {
   let easy = localStorage.getItem('co-skate3d-mode') !== 'pro';
   const HINTS = {
     easy: {
-      touch: '◀ ▶ dön · Ollie zıpla · havada Flip, Grab · raylara kendi kayar · ↺ takılırsan kurtarır',
-      keys: '↑ it · ← → dön · boşluk zıpla · havada J flip, K grab · raylara kendin oturursun, denge oyunda · R ya da ↺ takılınca kurtar · P durdur',
-      pad: 'kol: sol çubuk dön, ↑ it · ✕ / A zıpla · ▢ / X flip · ◯ / B grab · raylara kendin oturursun · Select / View kurtar · Start durdur',
+      touch: '◀ ▶ dön · Ollie zıpla · havada Flip, Grab · raylara kendi kayar · ↺ takılırsan kurtarır · dükkanın önünde İçeri gir\'e dokun',
+      keys: '↑ it · ← → dön · boşluk zıpla · havada J flip, K grab · raylara kendin oturursun, denge oyunda · R ya da ↺ takılınca kurtar · F dükkana gir · P durdur · M ses · T skor',
+      pad: 'kol: sol çubuk dön, ↑ it · ✕ / A zıpla · ▢ / X flip · ◯ / B grab · raylara kendin oturursun · L1 / LB dükkana gir · Select / View kurtar · Start durdur',
     },
     pro: {
-      touch: '◀ ▶ dön · Ollie basılı tut, bırak · havada Flip, Grab, ◀ ▶ spin · Grind rayda, yerde manual · ◀ ▶ denge · ★ dolunca özel numara',
-      keys: '← → dön · ↑ it · boşluk basılı tut, bırak: ollie · J flip · K grab (basılı) · L grind / manual · Q özel · yön + tuş = başka numara · havada ← → spin · R kurtar · P durdur',
-      pad: 'kol: sol çubuk / yön tuşları dön, ↑ it · ✕ / A basılı tut, bırak: ollie · ▢ / X flip · ◯ / B grab (basılı) · △ / Y grind / manual · R2 / RT özel · Select / View kurtar · Start durdur',
+      touch: '◀ ▶ dön · Ollie basılı tut, bırak · havada Flip, Grab, ◀ ▶ spin · Grind rayda, yerde manual · ◀ ▶ denge · ★ dolunca özel numara · dükkanın önünde İçeri gir\'e dokun',
+      keys: '← → dön · ↑ it · boşluk basılı tut, bırak: ollie · J flip · K grab (basılı) · L grind / manual · Q özel · yön + tuş = başka numara · havada ← → spin · R kurtar · F dükkana gir · P durdur · M ses · T skor',
+      pad: 'kol: sol çubuk / yön tuşları dön, ↑ it · ✕ / A basılı tut, bırak: ollie · ▢ / X flip · ◯ / B grab (basılı) · △ / Y grind / manual · R2 / RT özel · L1 / LB dükkana gir · Select / View kurtar · Start durdur',
     },
   };
   const hasPad = () => [...(navigator.getGamepads?.() || [])].some(Boolean);
