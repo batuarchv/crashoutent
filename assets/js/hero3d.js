@@ -22,7 +22,7 @@ const REST_Y = -0.42, REST_X = 0.06;
 
 // Matte clay surface: uneven tone, soft thumb-pressed lumps and fine grit in the normal, no shine.
 // (Blender's micro-bump does not travel in glTF, so it is done here in the shader.)
-function addClay(material, { tone = 0.04, lumps = 0.0035, grit = 0.0009, scale = 1 } = {}) {
+function addClay(material, { tone = 0.03, lumps = 0.003, grit = 0.0005, scale = 1 } = {}) {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCoPos;')
@@ -90,8 +90,8 @@ async function start() {
   const model = gltf.scene;
   let flame = null, flameCore = null;
   // Everything is matte clay: fully rough, almost no specular, so light rolls off softly with no hot spots.
-  const COLORS = { ink: '#2b2727', felt: '#1434c4', cuff: '#f43c02', eye: '#ece8e1', teeth: '#e6e2da',
-                   pupil: '#0e0d0d', rope: '#ece6da', rope_dark: '#161414', lid: '#2b2727' };
+  const COLORS = { ink: '#2b2727', felt: '#2f4699', cuff: '#cf5530', eye: '#e2ddd3', teeth: '#dcd6cb',
+                   pupil: '#0e0d0d', rope: '#ddd6c9', rope_dark: '#161414', lid: '#2b2727' };
   const made = {};
   const clayMat = (name) => made[name] || (made[name] = (() => {
     // black clay still shows its form: a dark grey body and a faint grazing rim, never a highlight
@@ -107,7 +107,7 @@ async function start() {
     else if (o.name.startsWith('flame')) flame = o;
     if (COLORS[m.name]) o.material = clayMat(m.name);
     if (m.name === 'flame') {
-      const f = new THREE.MeshPhysicalMaterial({ name: 'flame', color: '#ff3a00', emissive: '#ff2600', emissiveIntensity: 0.3,
+      const f = new THREE.MeshPhysicalMaterial({ name: 'flame', color: '#d4542c', emissive: '#c43a10', emissiveIntensity: 0.18,
         roughness: 1.0, specularIntensity: 0.08 });
       addClay(f, { tone: 0.03 });
       o.material = f;
@@ -162,7 +162,7 @@ async function start() {
 
   const outQuint = (t) => 1 - Math.pow(1 - t, 5);
   const t0 = performance.now();
-  const flameBase = { outer: flame ? 0.3 : 1, core: flameCore ? flameCore.material.emissiveIntensity : 1 };
+  const flameBase = { outer: flame ? 0.18 : 1, core: flameCore ? flameCore.material.emissiveIntensity : 1 };
 
   function frame(now) {
     const t = (now - t0) / 1000;
