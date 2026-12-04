@@ -17,7 +17,7 @@
 
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/yvq5ilh.css">
-  <link rel="stylesheet" href="assets/css/style.css?v=5">
+  <link rel="stylesheet" href="assets/css/style.css?v=6">
 
   <script type="importmap">
     { "imports": {
@@ -135,20 +135,29 @@
 
 
     <section id="oyun" class="panel game" aria-label="Kaykay oyunu">
-      <div class="game__hud"><span class="game__score">0</span><span class="game__best-wrap">en iyi <span class="game__best">0</span></span></div>
-      <div class="game__stage">
-        <canvas class="game__canvas" tabindex="-1" aria-label="3D kaykay parkı: oklar ya da WASD ile sür, boşluk ile ollie"></canvas>
-        <p class="game__msg" aria-live="polite"></p>
-        <div class="game__pad" lang="en" hidden>
-          <button type="button" data-act="left" aria-label="Sola">◀</button>
-          <button type="button" data-act="right" aria-label="Sağa">▶</button>
-          <button type="button" data-act="flip">Flip</button>
-          <button type="button" data-act="ollie">Ollie</button>
+        <div class="game__hud">
+          <span class="game__score">0</span>
+          <span class="game__letters" lang="en" aria-label="C R A S H harfleri"><b>C</b><b>R</b><b>A</b><b>S</b><b>H</b></span>
+          <span class="game__right"><span class="game__time" lang="en">2:00</span><span class="game__best-wrap">en iyi <span class="game__best">0</span></span></span>
         </div>
-        <p class="game__combo" lang="en"></p>
-      </div>
-      <p class="game__hint"></p>
-    </section>
+        <div class="game__stage">
+          <canvas class="game__canvas" tabindex="-1" aria-label="3D kaykay parkı: oklar ya da WASD ile sür, boşluk ile ollie"></canvas>
+          <div class="game__special" aria-hidden="true"><i></i></div>
+          <div class="game__balance" aria-hidden="true"><i></i></div>
+          <p class="game__msg" aria-live="polite"></p>
+          <div class="game__pad" lang="en" hidden>
+            <button type="button" data-act="left" aria-label="Sola">◀</button>
+            <button type="button" data-act="right" aria-label="Sağa">▶</button>
+            <button type="button" data-act="flip">Flip</button>
+            <button type="button" data-act="grab">Grab</button>
+            <button type="button" data-act="grind">Grind</button>
+            <button type="button" data-act="special" aria-label="Özel numara">★</button>
+            <button type="button" data-act="jump">Ollie</button>
+          </div>
+          <p class="game__combo" lang="en"></p>
+        </div>
+        <p class="game__hint"></p>
+      </section>
 
     <section id="iletisim" class="panel contact" aria-label="İletişim">
       <a class="contact__mail" href="mailto:social@crashoutent.com">social@crashoutent.com</a>
@@ -175,6 +184,6 @@
 
   <script src="assets/js/main.js?v=2" defer></script>
   <script type="module" src="assets/js/hero3d.js?v=12"></script>
-  <script type="module" src="assets/js/skate3d.js?v=2"></script>
+  <script type="module" src="assets/js/skate3d.js?v=3"></script>
 </body>
 </html>

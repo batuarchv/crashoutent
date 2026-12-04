@@ -261,7 +261,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* ---------- game ---------- */
 .game { place-content: stretch; grid-template-rows: auto 1fr auto; padding-left: 0; padding-right: 0; }
-.game__pad:not([hidden]) ~ .game__combo { bottom: 92px; }
 .game__hud {
   display: flex;
   justify-content: space-between;
@@ -276,7 +275,20 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .game__best-wrap { font-size: 14px; color: var(--muted); }
 .game__best { color: var(--paper); font-variant-numeric: tabular-nums; }
 .game__stage { position: relative; height: min(70svh, 720px); min-height: 320px; align-self: center; margin: 12px 0; }
-.game__canvas { display: block; width: 100%; height: 100%; cursor: pointer; outline: 0; touch-action: none; }
+.game__canvas { display: block; width: 100%; height: 100%; cursor: pointer; outline: 0; touch-action: none; image-rendering: pixelated; }
+.game__letters { display: flex; gap: 0.35em; font-family: var(--display); font-weight: 800; font-size: clamp(16px, 1.8vw, 24px); color: #3a3838; }
+.game__letters b { font-weight: inherit; transition: color 0.3s; }
+.game__letters b.is-got { color: #ff5a1f; }
+.game__right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.game__time { font-family: var(--display); font-weight: 800; font-size: clamp(20px, 2.4vw, 34px); line-height: 1; font-variant-numeric: tabular-nums; }
+.game__time.is-low { color: #ff5a1f; }
+.game__special { position: absolute; left: var(--pad); top: 14px; width: min(180px, 30vw); height: 6px; background: rgba(255, 255, 255, 0.12); pointer-events: none; }
+.game__special i { display: block; height: 100%; width: 0; background: #e2ddd3; transition: width 0.3s; }
+.game.is-special .game__special i { background: #ff5a1f; box-shadow: 0 0 12px #ff5a1f; }
+.game__balance { position: absolute; left: 50%; top: 30%; width: 180px; height: 8px; margin-left: -90px; border: 1px solid rgba(255, 255, 255, 0.5); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
+.game__balance.is-on { opacity: 1; }
+.game__balance::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: rgba(255, 255, 255, 0.5); }
+.game__balance i { position: absolute; top: -5px; width: 6px; height: 16px; margin-left: -3px; left: 50%; background: #ff5a1f; }
 .no-game .game__stage, .no-game .game__hint { display: none; }
 .game__msg {
   position: absolute; left: 0; right: 0; top: 16%;
@@ -302,22 +314,35 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   color: var(--paper);
   pointer-events: none;
 }
-.game__pad { position: absolute; inset: auto 12px 12px; display: grid; grid-template-columns: 64px 64px 1fr 76px 76px; gap: 10px; }
+.game__pad {
+  position: absolute; inset: auto 12px 12px;
+  display: grid; gap: 8px;
+  grid-template-columns: 58px 58px 1fr 58px 58px 58px;
+  grid-template-rows: 52px 58px;
+  grid-template-areas: ". . . flip grab grind" "left right . special jump jump";
+}
 .game__pad[hidden] { display: none; }
 .game__pad button {
-  height: 64px;
+  height: 100%;
   border: 1px solid var(--stroke);
   border-radius: 999px;
   font-family: var(--label);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 13px;
   text-transform: uppercase;
   background: rgba(0, 0, 0, 0.35);
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 .game__pad button:active { background: var(--stroke); }
-.game__pad [data-act="flip"] { grid-column: 4; }
+.game__pad [data-act="left"] { grid-area: left; } .game__pad [data-act="right"] { grid-area: right; }
+.game__pad [data-act="flip"] { grid-area: flip; } .game__pad [data-act="grab"] { grid-area: grab; }
+.game__pad [data-act="grind"] { grid-area: grind; } .game__pad [data-act="jump"] { grid-area: jump; border-color: var(--accent, #cc3300); }
+.game__pad [data-act="special"] { grid-area: special; opacity: 0.35; }
+.game.is-special .game__pad [data-act="special"] { opacity: 1; border-color: #ff5a1f; color: #ff5a1f; }
+.game__pad:not([hidden]) ~ .game__combo { bottom: 136px; }
 .game__hint {
   justify-self: center;
   padding: 0 var(--pad);
