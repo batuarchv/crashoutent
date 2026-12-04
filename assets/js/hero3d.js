@@ -15,13 +15,14 @@ const section = document.querySelector('.hero');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 window.__co3d = true;
 
-const MODEL = 'assets/models/crashout_mascot.glb?v=9';   // Draco-compressed
+const MODEL = 'assets/models/crashout_mascot.glb?v=10';   // Draco-compressed
 const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 // rest pose: three-quarter view like the branding render
 const REST_Y = -0.42, REST_X = 0.06;
 
-// Fine, uneven grain in the diffuse colour (Blender's micro-bump does not travel in glTF).
-function addGrain(material, amount, freq) {
+// Matte clay surface: uneven tone, soft thumb-pressed lumps and fine grit in the normal, no shine.
+// (Blender's micro-bump does not travel in glTF, so it is done here in the shader.)
+function addClay(material, { tone = 0.04, lumps = 0.0035, grit = 0.0009, scale = 1 } = {}) {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCoPos;')
@@ -34,13 +35,24 @@ float coNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(coHash(i), coHash(i + vec3(1,0,0)), f.x), mix(coHash(i + vec3(0,1,0)), coHash(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(coHash(i + vec3(0,0,1)), coHash(i + vec3(1,0,1)), f.x), mix(coHash(i + vec3(0,1,1)), coHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+vec3 coBump(vec3 pos, vec3 n, float h) {
+  vec3 dpx = dFdx(pos), dpy = dFdy(pos);
+  float dhx = dFdx(h), dhy = dFdy(h);
+  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
+  float det = dot(dpx, r1);
+  vec3 g = sign(det) * (dhx * r1 + dhy * r2);
+  return normalize(abs(det) * n - g);
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-float coGrain = coNoise(vCoPos * ${freq.toFixed(1)}) * 0.6 + coNoise(vCoPos * ${(freq / 8).toFixed(1)}) * 0.4;
-diffuseColor.rgb *= ${(1 - amount).toFixed(3)} + ${(amount * 2).toFixed(3)} * coGrain;`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + (coNoise(vCoPos * ${(freq * 1.3).toFixed(1)}) - 0.5) * 0.12, 0.0, 1.0);`);
+float coTone = coNoise(vCoPos * ${(9 * scale).toFixed(2)}) * 0.6 + coNoise(vCoPos * ${(60 * scale).toFixed(2)}) * 0.4;
+diffuseColor.rgb *= ${(1 - tone).toFixed(3)} + ${(tone * 2).toFixed(3)} * coTone;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+float coH = (coNoise(vCoPos * ${(7 * scale).toFixed(2)}) + 0.5 * coNoise(vCoPos * ${(15 * scale).toFixed(2)})) * ${lumps.toFixed(5)}
+          + coNoise(vCoPos * ${(240 * scale).toFixed(2)}) * ${grit.toFixed(5)};
+normal = coBump(-vViewPosition, normal, coH);`);
   };
+  material.customProgramCacheKey = () => 'clay' + tone + lumps + grit + scale;
   material.needsUpdate = true;
 }
 
@@ -77,27 +89,29 @@ async function start() {
   const gltf = await new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO)).loadAsync(MODEL);
   const model = gltf.scene;
   let flame = null, flameCore = null;
-  const clayMat = (color, sheenColor) => {
-    const c = new THREE.MeshPhysicalMaterial({ color, roughness: 0.84, metalness: 0, specularIntensity: 0.4,
-      sheen: 0.18, sheenRoughness: 0.6, sheenColor: new THREE.Color(sheenColor) });
-    addGrain(c, 0.035, 300);
+  // Everything is matte clay: fully rough, almost no specular, so light rolls off softly with no hot spots.
+  const COLORS = { ink: '#2b2727', felt: '#1434c4', cuff: '#f43c02', eye: '#ece8e1', teeth: '#e6e2da',
+                   pupil: '#0e0d0d', rope: '#ece6da', rope_dark: '#161414', lid: '#2b2727' };
+  const made = {};
+  const clayMat = (name) => made[name] || (made[name] = (() => {
+    // black clay still shows its form: a dark grey body and a faint grazing rim, never a highlight
+    const c = new THREE.MeshPhysicalMaterial({ name, color: COLORS[name], roughness: 1.0, metalness: 0,
+      specularIntensity: name === 'ink' || name === 'lid' ? 0.22 : 0.08 });
+    addClay(c, name === 'rope' || name === 'rope_dark' ? { tone: 0.06, scale: 2.5 } : name === 'ink' ? { tone: 0.05 } : {});
     return c;
-  };
-  const clay = { felt: clayMat('#1434c4', '#5a78ff'), cuff: clayMat('#f43c02', '#ff8a50') };
+  })());
   model.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material;
     if (o.name.startsWith('flame_core')) flameCore = o;
     else if (o.name.startsWith('flame')) flame = o;
-    if (m.name === 'ink') { m.roughness = 0.78; addGrain(m, 0.05, 260); }
-    if (m.name === 'felt' || m.name === 'cuff') {
-      // clay, not cloth: a soft broad highlight, fully matte, only a breath of sheen at the rims
-      o.material = clay[m.name];
+    if (COLORS[m.name]) o.material = clayMat(m.name);
+    if (m.name === 'flame') {
+      const f = new THREE.MeshPhysicalMaterial({ name: 'flame', color: '#ff3a00', emissive: '#ff2600', emissiveIntensity: 0.3,
+        roughness: 1.0, specularIntensity: 0.08 });
+      addClay(f, { tone: 0.03 });
+      o.material = f;
     }
-    if (m.name === 'flame') { m.color.set('#ff3a00'); m.emissive.set('#ff2600'); m.emissiveIntensity = 0.3; m.roughness = 0.7; }
-    if (m.name === 'flame_core') { m.color.set('#ffc23a'); m.emissive.set('#ffb21f'); m.emissiveIntensity = 1.3; }
-    if (m.name === 'rope' || m.name === 'rope_dark') addGrain(m, 0.08, 520);
-    if (m.name === 'eye' || m.name === 'teeth') { m.roughness = 0.6; addGrain(m, 0.025, 300); }
   });
 
   // centre the figure (head + fuse) and size it
