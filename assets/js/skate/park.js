@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import * as art from './art.js?v=2';
 import { buildShopfront } from './shopfront.js?v=2';
-import { buildWorld } from './world.js?v=1';
+import { buildWorld } from './world.js?v=2';
 
 export const A = 26;                       // arena half size (m)
 const IMG = 'assets/img/';
@@ -236,7 +236,9 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     return m;
   };
   const W0 = A + 0.3;
-  wallBox(-W0, -W0, W0, -W0, 5.2);               // north, tall behind the quarter pipe
+  wallBox(-W0, -W0, 21, -W0, 5.2);               // north, tall behind the quarter pipe, a gate to the park at x 21..24.5
+  wallBox(24.5, -W0, W0, -W0, 5.2);
+  wallBox(21, -W0, 24.5, -W0, 2.6, M.wall, 2.6);  // over the gate
   wallBox(-W0, W0, W0, W0, 1.4);                 // south (low, the camera looks over it)
   wallBox(W0, -W0, W0, -24, 5.2);                // east, with a gap through to the east yard
   wallBox(W0, -10.5, W0, W0, 5.2);
@@ -246,7 +248,7 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   block(-W0 - 6.2, -7.5, -W0 + 0.22, 7.5, 0, 6.4);      // the shop and its chain-link front
   // the outer walls keep going up as invisible solids, so nothing flies out of the park
   const fence = (x0, z0, x1, z1) => block(Math.min(x0, x1) - 0.3, Math.min(z0, z1) - 0.3, Math.max(x0, x1) + 0.3, Math.max(z0, z1) + 0.3, 0, 30);
-  fence(-W0, -W0, 60.3, -W0); fence(-W0, W0, W0, W0); fence(-W0, -W0, -W0, W0);
+  fence(-W0, -W0, 21, -W0); fence(24.5, -W0, 60.3, -W0); fence(-W0, W0, W0, W0); fence(-W0, -W0, -W0, W0);
   fence(W0, -10.5, W0, W0); fence(W0, -W0, W0, -24);
 
   // dark city blocks beyond the walls with a few lit windows
@@ -262,7 +264,7 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   })();
   const cityMat = lam({ color: '#ffffff', map: art.tex(winC, { repeat: [1, 1] }), emissive: '#ffffff', emissiveMap: art.tex(winC, { repeat: [1, 1] }), emissiveIntensity: 0.9 });
   const rc = art.rng(5);
-  for (const [x, z, w, d] of [[-18, -40, 14, 8], [0, -44, 12, 10], [17, -39, 12, 8], [46, -40, 14, 8], [70, -8, 8, 16], [69, 14, 8, 14], [40, 30, 16, 8], [14, 40, 12, 8], [-42, -22, 10, 14], [-41, 24, 8, 12]]) {
+  for (const [x, z, w, d] of [[-18, -78, 14, 8], [4, -82, 12, 10], [26, -77, 12, 8], [50, -80, 14, 8], [-40, -50, 8, 14], [70, -8, 8, 16], [69, 14, 8, 14], [40, 30, 16, 8], [14, 40, 12, 8], [-42, -22, 10, 14], [-41, 24, 8, 12]]) {
     const h = 10 + rc() * 16;
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cityMat);
     const g = b.geometry.attributes.uv;
@@ -393,7 +395,7 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
 
   // the street: one sheet with the holes cut out, UVs in metres
   {
-    const sh = new THREE.Shape([new THREE.Vector2(-40, -52), new THREE.Vector2(72, -52), new THREE.Vector2(72, 40), new THREE.Vector2(-40, 40)]);
+    const sh = new THREE.Shape([new THREE.Vector2(-40, -52), new THREE.Vector2(72, -52), new THREE.Vector2(72, 72), new THREE.Vector2(-40, 72)]);
     for (const [x0, z0, x1, z1] of holes) sh.holes.push(new THREE.Path([new THREE.Vector2(x0, -z0), new THREE.Vector2(x0, -z1), new THREE.Vector2(x1, -z1), new THREE.Vector2(x1, -z0)]));
     const g = new THREE.ShapeGeometry(sh);
     g.rotateX(-Math.PI / 2);

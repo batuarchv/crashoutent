@@ -5,13 +5,13 @@
 // Rendered at a low resolution with simple materials, so it looks like an old console and stays light.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildPark, A } from './skate/park.js?v=6';
-import { buildRider } from './skate/rider.js?v=2';
+import { buildPark, A } from './skate/park.js?v=7';
+import { buildRider } from './skate/rider.js?v=3';
 import { buildSky } from './skate/sky.js?v=3';
 import * as art from './skate/art.js?v=2';
 import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
 import { buildSfx } from './skate/sfx.js?v=1';
-import { loadMissions } from './skate/missions.js?v=1';
+import { loadMissions, MISSIONS } from './skate/missions.js?v=2';
 import { buildBoard } from './skate/board.js?v=3';
 
 const panel = document.getElementById('oyun');
@@ -54,20 +54,94 @@ async function init() {
   if (coarse) pad.hidden = false;
   // two ways to play: Kolay (the game catches you, balances for you and throws in specials) and Pro
   let easy = localStorage.getItem('co-skate3d-mode') !== 'pro';
+  // the controls, said simply: a row of key chips under the game, and a picture card before it starts
   const HINTS = {
-    easy: {
-      touch: '◀ ▶ dön · Ollie zıpla · havada Flip, Grab · raylara kendi kayar · ↺ takılırsan kurtarır · dükkanın önünde İçeri gir\'e dokun',
-      keys: '↑ it · ← → dön · boşluk zıpla · havada J flip, K grab · raylara kendin oturursun, denge oyunda · R ya da ↺ takılınca kurtar · F dükkana gir · P durdur · M ses · T skor',
-      pad: 'kol: sol çubuk dön, ↑ it · ✕ / A zıpla · ▢ / X flip · ◯ / B grab · raylara kendin oturursun · L1 / LB dükkana gir · Select / View kurtar · Start durdur',
-    },
-    pro: {
-      touch: '◀ ▶ dön · Ollie basılı tut, bırak · havada Flip, Grab, ◀ ▶ spin · Grind rayda, yerde manual · ◀ ▶ denge · ★ dolunca özel numara · dükkanın önünde İçeri gir\'e dokun',
-      keys: '← → dön · ↑ it · boşluk basılı tut, bırak: ollie · J flip · K grab (basılı) · L grind / manual · Q özel · yön + tuş = başka numara · havada ← → spin · R kurtar · F dükkana gir · P durdur · M ses · T skor',
-      pad: 'kol: sol çubuk / yön tuşları dön, ↑ it · ✕ / A basılı tut, bırak: ollie · ▢ / X flip · ◯ / B grab (basılı) · △ / Y grind / manual · R2 / RT özel · L1 / LB dükkana gir · Select / View kurtar · Start durdur',
-    },
+    keys: (pro) => [['↑', 'it'], ['← →', 'dön'], ['Space', pro ? 'basılı tut, bırak: zıpla' : 'zıpla'], ['J', 'flip'], ['K', 'grab'],
+      ...(pro ? [['L', 'grind'], ['Q', 'özel']] : []), ['B', 'yürü'], ['F', 'dükkan'], ['R', 'kurtar'], ['H', 'yardım']],
+    touch: (pro) => [['◀ ▶', 'dön'], ['Ollie', pro ? 'basılı tut, bırak' : 'zıpla'], ['Flip · Grab', 'havada'], ...(pro ? [['Grind', 'rayda']] : []), ['Yürü', 'kaykay elde'], ['↺', 'kurtar']],
+    pad: (pro) => [['Sol çubuk', 'sür'], ['A / ✕', 'zıpla'], ['X / ▢', 'flip'], ['B / ◯', 'grab'], ...(pro ? [['Y / △', 'grind']] : []), ['L3', 'yürü'], ['LB', 'dükkan'], ['Select', 'kurtar']],
   };
   const hasPad = () => [...(navigator.getGamepads?.() || [])].some(Boolean);
-  const showPadHint = () => { const h = HINTS[easy ? 'easy' : 'pro']; hintEl.textContent = hasPad() ? h.pad : coarse ? h.touch : h.keys; };
+  const input = () => (hasPad() ? 'pad' : coarse ? 'touch' : 'keys');
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function showPadHint() {
+    hintEl.textContent = '';
+    for (const [k, v] of HINTS[input()](!easy)) { const c = el('span', 'game__chip'); c.append(el('kbd', null, k), ' ' + v); hintEl.append(c); }
+    renderIntro();
+  }
+  // ---------- the how-to card ----------
+  const intro = el('div', 'game__intro'); intro.hidden = true;
+  panel.querySelector('.game__stage').append(intro);
+  let introPaused = false;
+  const caps = (...ks) => { const g = el('div', 'game__caps'); for (const k of ks) g.append(typeof k === 'string' ? el('kbd', null, k) : k); return g; };
+  const wide = (k) => el('kbd', 'is-wide', k);
+  const hot = (k) => el('kbd', 'is-hot', k);
+  function arrows() {
+    const g = el('div', 'game__arrows');
+    for (const [k, a] of [['↑', 'u'], ['←', 'l'], ['↓', 'd'], ['→', 'r']]) { const c = el('kbd', null, k); c.style.gridArea = a; g.append(c); }
+    return g;
+  }
+  function card(graphic, title, text) {
+    const c = el('div', 'game__card');
+    c.append(graphic, el('b', null, title), el('span', null, text));
+    return c;
+  }
+  function renderIntro() {
+    const pro = !easy, how = input();
+    intro.textContent = '';
+    intro.append(el('h3', null, 'Nasıl oynanır'), el('p', 'game__intro-mode', pro ? 'Pro · denge ve zamanlama sende' : 'Kolay · denge oyunda, raylara kendin oturursun'));
+    const grid = el('div', 'game__cards');
+    if (how === 'keys') {
+      grid.append(
+        card(arrows(), 'Sür', '↑ it · ← → dön · ↓ fren'),
+        card(caps(wide('Space')), 'Zıpla', pro ? 'basılı tut, bırak: ollie' : 'bas: ollie'),
+        card(caps('J', 'K', ...(pro ? ['L', 'Q'] : [])), 'Numara', pro ? 'havada J flip, K grab · L grind / manual · Q özel' : 'havada J flip · K grab'),
+        card(caps(hot('B')), 'Yürü', 'kaykayı eline al, merdiven çık'),
+        card(caps('F'), 'Dükkan', 'kapının önünde içeri gir'),
+        card(caps('R'), 'Kurtar', 'takılınca güvenli yere dön'),
+      );
+    } else if (how === 'touch') {
+      grid.append(
+        card(caps('◀', '▶'), 'Dön', 'kaykay kendi gider'),
+        card(caps(wide('Ollie')), 'Zıpla', pro ? 'basılı tut, bırak' : 'dokun'),
+        card(caps('Flip', 'Grab', ...(pro ? ['Grind'] : [])), 'Numara', pro ? 'havada flip, grab · rayda grind' : 'havada dokun'),
+        card(caps(hot('Yürü')), 'Yürü', 'kaykayı eline al'),
+        card(caps('İçeri gir'), 'Dükkan', 'kapının önünde dokun'),
+        card(caps('↺'), 'Kurtar', 'takılınca dokun'),
+      );
+    } else {
+      grid.append(
+        card(caps('Sol çubuk'), 'Sür', 'yukarı it · sağa sola dön'),
+        card(caps(wide('A / ✕')), 'Zıpla', pro ? 'basılı tut, bırak' : 'bas'),
+        card(caps('X', 'B', ...(pro ? ['Y'] : [])), 'Numara', pro ? 'X flip · B grab · Y grind' : 'havada X flip · B grab'),
+        card(caps(hot('L3')), 'Yürü', 'sol çubuğa bas'),
+        card(caps('LB'), 'Dükkan', 'kapının önünde'),
+        card(caps('Select'), 'Kurtar', 'takılınca'),
+      );
+    }
+    intro.append(grid);
+    intro.append(el('p', 'game__intro-tip', 'Bombalara değme, üstünden atla · C-R-A-S-H harflerini topla · metroya dikkat'));
+    intro.append(el('p', 'game__intro-go', how === 'touch' ? 'Dokun · başla' : how === 'pad' ? 'A / ✕ · başla' : introPaused ? 'H · devam' : 'Boşluk · başla'));
+    if (how === 'keys') intro.append(el('p', 'game__intro-tip', 'P durdur · M ses · T skor tablosu · H bu ekran'));
+  }
+  function showIntro(v) {
+    intro.hidden = !v; panel.classList.toggle('is-intro', v);
+    if (v) { renderIntro(); msgEl.classList.remove('is-on'); }
+  }
+  function toggleIntro() {
+    if (!intro.hidden) {
+      showIntro(false);
+      if (introPaused && state === 'pause') { introPaused = false; togglePause(); }
+      else if (state === 'idle' || state === 'over') say(coarse ? 'Dokun · başla' : 'Boşluk · başla', 0, 'tr');
+      return;
+    }
+    if (state === 'run') { togglePause(); introPaused = true; }
+    showIntro(true);
+  }
+  intro.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); sfx.unlock();
+    if (introPaused) toggleIntro(); else if (state === 'idle' || state === 'over') press('jump');
+  });
   showPadHint();
   addEventListener('gamepadconnected', showPadHint);
   addEventListener('gamepaddisconnected', showPadHint);
@@ -134,8 +208,8 @@ async function init() {
   const sparkTex = art.tex(art.glow('255,170,80'), { wrap: false, nearest: false });
   const ringMat = new THREE.MeshBasicMaterial({ color: '#cc3300', transparent: true, opacity: 0.5, depthWrite: false });
   const ringGeo = new THREE.RingGeometry(0.82, 0.92, 24).rotateX(-Math.PI / 2);
-  const STATIC = [[4, -1], [-8, 2], [11, 6], [-16, 16], [18, -8], [-6, -18], [8, 22], [-20, -4], [40, -6], [52, 4], [36, -22, 3.4], [48, 5, -4.5], [39, 11, -4.5], [51, 30, -6.2]];
-  const LANES = [[-14, -13, 14, -13, 3.2], [20, -20, 20, 20, 3.8], [-8, 13, 8, 13, 3.4], [-23, -20, -23, 4, 3.2], [30, -9, 57, -9, 3.6], [33, 7, 58, 7, 3.0, -4.5], [31, -16, 44, -16, 3.0, 3.4]];
+  const STATIC = [[4, -1], [-8, 2], [11, 6], [-16, 16], [18, -8], [-6, -18], [8, 22], [-20, -4], [40, -6], [52, 4], [36, -22, 3.4], [48, 5, -4.5], [39, 11, -4.5], [51, 30, -6.2], [6, -50], [30, -48], [-12, -58], [46, -60], [-2, -38], [52, -11.4, -4.5]];
+  const LANES = [[-14, -13, 14, -13, 3.2], [20, -20, 20, 20, 3.8], [-8, 13, 8, 13, 3.4], [-23, -20, -23, 4, 3.2], [30, -9, 57, -9, 3.6], [33, 7, 58, 7, 3.0, -4.5], [31, -16, 44, -16, 3.0, 3.4], [-20, -62, 10, -62, 3.2], [36, -32, 36, -60, 3.4]];
   let bombs = [];
   function makeBomb(x, z, lane = null, lvl = 0) {
     const g = new THREE.Group();
@@ -245,7 +319,8 @@ async function init() {
   // ---------- state ----------
   const p = new THREE.Vector3(), vel = new THREE.Vector3();
   let state = 'idle';                  // idle | run | pause | shop | dead | over
-  let mode = 'ground';                 // ground | air | grind | manual | bail
+  let mode = 'ground';                 // ground | walk | air | grind | manual | bail
+  let walkVy = 0, walkPhase = 0, walkSp = 0;   // walking with the board in hand
   let heading = Math.PI, offset = 0, speed = 0, lastVy = 0, steerNow = 0;
   let airT = 0, spinAcc = 0, spinDir = 0, autoRot = 0, hopped = new Set();
   let charge = -1, crouchNow = 0, squash = 0;
@@ -297,8 +372,8 @@ async function init() {
     if (mode === 'air' && spinAcc > Math.PI * 0.85) list.push({ name: `${spinDir > 0 ? 'FS' : 'BS'} ${Math.round(spinAcc / Math.PI) * 180}`, pts: 0 });
     if (grab) list.push({ name: grab.name, pts: grabPts() });
     if (flip) list.push({ name: flip.name, pts: flip.pts });
-    if (mode === 'grind') list.push({ name: grind.name, pts: Math.round(100 + grind.t * 220) });
-    if (mode === 'manual') list.push({ name: man.name, pts: Math.round(80 + man.t * 200) });
+    if (mode === 'grind' && grind) list.push({ name: grind.name, pts: Math.round(100 + grind.t * 220) });
+    if (mode === 'manual' && man) list.push({ name: man.name, pts: Math.round(80 + man.t * 200) });
     return list;
   }
   let comboText = '';
@@ -350,7 +425,7 @@ async function init() {
     const m = missions.current;
     missionEl.textContent = '';
     if (!m) { missionEl.append('Tüm görevler tamam'); return; }
-    const b = document.createElement('b'); b.textContent = `Görev ${missions.index + 1}/10 · `;
+    const b = document.createElement('b'); b.textContent = `Görev ${missions.index + 1}/${MISSIONS.length} · `;
     const em = document.createElement('em'); em.textContent = ` +${m.bonus}`;
     missionEl.append(b, m.text + (m.n ? ` (${missions.count}/${m.n})` : ''), em);
     if (done) { missionEl.classList.remove('is-done'); void missionEl.offsetWidth; missionEl.classList.add('is-done'); }
@@ -386,7 +461,7 @@ async function init() {
   ];
   const KEYS = {
     left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-    jump: ['Space'], rescue: ['KeyR'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'], enter: ['KeyF'], pause: ['KeyP'], sound: ['KeyM'], board: ['KeyT'],
+    jump: ['Space'], rescue: ['KeyR'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'], enter: ['KeyF'], pause: ['KeyP'], sound: ['KeyM'], board: ['KeyT'], walk: ['KeyB'], help: ['KeyH'],
   };
   const gp = {};                                         // what the controller holds right now
   const held = (a) => touch[a] || gp[a] || KEYS[a].some((c) => keys.has(c));
@@ -471,6 +546,11 @@ async function init() {
       heading = nh;
     }
     speed = ns;
+    // riding fakie on flat ground: revert (spin the board and body back round to regular)
+    if (!manual && Math.hypot(gx, gz) < 0.15 && Math.abs(wrap(offset)) > 0.01) {
+      const o = wrap(offset), stepR = Math.min(Math.abs(o), 7 * dt);
+      offset = o - Math.sign(o) * stepR;
+    }
     [fx, fz] = fwd(heading);
     const nx = p.x + fx * speed * dt, nz = p.z + fz * speed * dt;
     if (blocked(nx, nz, p.y)) { bounce(nx, nz); return; }
@@ -502,6 +582,43 @@ async function init() {
     const expect = Math.max(0, Math.max(gx * fx + gz * fz, hx * fx + hz * fz)) * speed * dt;
     lastVy = rise > expect + 0.025 ? expect / dt : clamp(rise / dt, -25, 14);
     p.set(nx, nh, nz);
+  }
+
+  // on foot, the board under the arm: walk, turn, hop up curbs and stairs; B puts the board back down
+  const WALK = 3.4;
+  function stepWalk(dt) {
+    const steer = steerIn();
+    steerNow += (steer - steerNow) * Math.min(1, dt * 10);
+    heading += steerNow * 3.2 * dt;
+    const want = held('up') || coarse ? WALK : held('down') ? -1.6 : 0;
+    walkSp += (want - walkSp) * Math.min(1, dt * (want ? 6 : 10));
+    speed = Math.abs(walkSp); pushing = false; offset = 0;
+    const [fx, fz] = fwd(heading);
+    const nx = p.x + fx * walkSp * dt, nz = p.z + fz * walkSp * dt;
+    const ground = H(p.x, p.z, p.y + 0.05);
+    if (Math.abs(walkSp) > 0.01 && !blocked(nx, nz, p.y)) {
+      const nh = H(nx, nz, p.y + 0.5);                        // a curb or a stair is stepped up
+      if (nh - p.y < 0.5 && !(ceil && ceil(nx, nz, nh) < nh + 1.7)) { p.x = nx; p.z = nz; walkPhase += Math.abs(walkSp) * dt * 1.5; }
+      else walkSp *= 0.3;
+    }
+    const gh = H(p.x, p.z, p.y + 0.5);
+    if (walkVy > 0 || p.y - gh > 0.02) {                      // hopping or stepping off something
+      walkVy -= G * dt; p.y += walkVy * dt;
+      if (p.y <= gh) { if (walkVy < -6) sfx.play('land', 0.5); p.y = gh; walkVy = 0; }
+    } else { p.y = gh; walkVy = 0; }
+    if (ground > p.y + 0.6) p.y = ground;                     // never inside a solid
+    lastVy = 0;
+  }
+  function toggleWalk() {
+    if (state !== 'run') return;
+    if (mode === 'walk') {                                    // drop the board and ride off at walking pace
+      mode = 'ground'; speed = Math.max(0, walkSp); walkSp = 0; walkVy = 0; squash = -0.1; sfx.play('land', 0.4);
+      say('Kaykay', 0.6, 'tr');
+    } else if (mode === 'ground') {
+      if (tricks.length) bank();
+      mode = 'walk'; walkSp = Math.min(speed, WALK); walkVy = 0; offset = 0; speed = 0; pushing = false; charge = -1;
+      sfx.play('click'); say('Yürü', 0.6, 'tr');
+    }
   }
 
   function grabPts() { return grab ? Math.round(120 + Math.max(0, grab.t - 0.15) * 260) : 0; }
@@ -731,7 +848,8 @@ async function init() {
     flip = grab = grind = man = null; tricks = []; used = new Map(); renderCombo();
     balanceEl.classList.remove('is-on');
     explode(p.clone().setY(p.y + 0.5));
-    if (easy) { mode = 'respawn'; respawnT = 1.6; say('Metro!'); fell(); return; }
+    mode = 'respawn'; respawnT = 1.6; speed = 0; vel.set(0, 0, 0);    // never leave a grind/manual mode without its data
+    if (easy) { say('Metro!'); fell(); return; }
     state = 'dead';
     gameOver('Metro!');
   }
@@ -777,6 +895,7 @@ async function init() {
   }
 
   function togglePause() {
+    if (state === 'pause' && introPaused) { introPaused = false; showIntro(false); }
     if (state === 'run') { state = 'pause'; keys.clear(); charge = -1; say(coarse ? 'Durdu · dokun devam' : 'Durdu · P devam', 0, 'tr'); }
     else if (state === 'pause') { state = 'run'; msgEl.classList.remove('is-on'); canvas.focus({ preventScroll: true }); }
   }
@@ -785,6 +904,7 @@ async function init() {
     runT += dt;
     if (state === 'run') {
       if (mode === 'ground') stepGround(dt);
+      else if (mode === 'walk') stepWalk(dt);
       else if (mode === 'air') stepAir(dt);
       else if (mode === 'grind') stepGrind(dt);
       else if (mode === 'manual') stepManual(dt);
@@ -807,11 +927,13 @@ async function init() {
         if (streak >= 60) mission('up');
       }
       const Z = world?.zones;
-      if (Z && mode === 'ground') {
+      if (Z && (mode === 'ground' || mode === 'walk')) {
         const inZ = (r) => p.x > r[0] && p.x < r[2] && p.z > r[1] && p.z < r[3];
         if (p.y > 3 && inZ(Z.deck)) mission('deck');
         else if (p.y < -4 && p.y > -5 && inZ(Z.metro)) mission('metro');
         else if (p.y < -5.5 && p.z > Z.sewer[1] + 4 && inZ(Z.sewer)) mission('sewer');
+        if (Z.fountain && Math.abs(p.y) < 1 && Math.hypot(p.x - Z.fountain[0], p.z - Z.fountain[1]) < 7.5) mission('park');
+        if (mode === 'walk' && Z.park && inZ(Z.park)) mission('walk');
       }
     }
     stepBombs(dt, runT);
@@ -820,7 +942,7 @@ async function init() {
   }
 
   // ---------- rescue: back to the nearest open spot, away from bombs ----------
-  const SAFE = [[0, 21], [0, 14], [-8, 8], [8, 9], [14, 10], [-14, 0], [6, -12], [-8, -10], [16, -2], [-17, 21], [13, 22], [-4, 2], [-6, -20], [10, -20], [34, -4], [50, -6], [56, 10], [36, -20, 3.4], [42, -16, 3.4], [44, 6, -4.5], [56, 6, -4.5], [51, 25, -6.2]];
+  const SAFE = [[0, 21], [0, 14], [-8, 8], [8, 9], [14, 10], [-14, 0], [6, -12], [-8, -10], [16, -2], [-17, 21], [13, 22], [-4, 2], [-6, -20], [10, -20], [34, -4], [50, -6], [56, 10], [36, -20, 3.4], [42, -16, 3.4], [44, 6, -4.5], [56, 6, -4.5], [51, 25, -6.2], [44, -11, -4.5], [44, -20, -4.5], [22.75, -32], [0, -56], [40, -56], [-18, -40], [-4, -46]];
   function rescue(quiet = false) {
     if (state !== 'run') return;
     let bestD = Infinity, spot = SAFE[0];
@@ -844,6 +966,7 @@ async function init() {
   // ---------- input ----------
   function press(a) {
     if (a === 'sound') { toggleSound(); return; }
+    if (a === 'help') { if (state !== 'shop' && state !== 'board') toggleIntro(); return; }
     if (state === 'board') { if (a === 'board' || a === 'grab') board.close(); return; }
     if (a === 'board') { if (state !== 'shop') board.open(); return; }
     if (state === 'shop') { storeNav(a); return; }
@@ -853,6 +976,8 @@ async function init() {
     if (a === 'rescue') { rescue(); return; }
     if (state === 'idle' || state === 'over') { if (a === 'jump') start(); return; }
     if (state !== 'run') return;
+    if (a === 'walk') { toggleWalk(); return; }
+    if (mode === 'walk') { if (a === 'jump' && walkVy === 0) { walkVy = 4.8; sfx.play('click'); } return; }
     const d = dirNow();
     if (a === 'jump') { if (mode === 'ground' || mode === 'manual' || mode === 'grind') charge = 0; }
     else if (a === 'flip' && mode === 'air' && !flip && !grab) {
@@ -878,6 +1003,7 @@ async function init() {
   function start() {
     reset();
     state = 'run';
+    showIntro(false); introPaused = false;
     msgEl.classList.remove('is-on');
     canvas.focus({ preventScroll: true });
   }
@@ -930,9 +1056,9 @@ async function init() {
     if (mode === 'ground' || mode === 'manual') {
       pitch = -Math.atan((H(p.x + bx * 0.4, p.z + bz * 0.4, p.y) - H(p.x - bx * 0.4, p.z - bz * 0.4, p.y)) / 0.8);
       roll = Math.atan((H(p.x + bz * 0.3, p.z - bx * 0.3, p.y) - H(p.x - bz * 0.3, p.z + bx * 0.3, p.y)) / 0.6) - steerNow * Math.min(1, speed / 10) * 0.2;
-      if (mode === 'manual') roll += man.b * 0.25;
+      if (mode === 'manual' && man) roll += man.b * 0.25;
     } else if (mode === 'grind') {
-      roll = grind.b * 0.45;
+      roll = (grind?.b || 0) * 0.45;
     } else if (mode === 'bail') {
       roll = Math.min(1, bailT * 2.2) * 1.35 * (bailT < 1.2 ? 1 : Math.max(0, 1 - (bailT - 1.2) * 5));
     }
@@ -941,7 +1067,7 @@ async function init() {
     const crouchT = (charge >= 0 ? 0.9 : 0.12) + (mode === 'grind' ? 0.3 : 0) + Math.min(1, speed / MAX) * 0.08;
     crouchNow += (Math.min(1, crouchT) - crouchNow) * Math.min(1, dt * 12);
     specialFx += ((flip?.special ? 1 : special >= 1 ? 0.25 : 0) - specialFx) * Math.min(1, dt * 6);
-    rs.mode = mode; rs.crouch = crouchNow; rs.steer = steerNow; rs.speed = speed; rs.push = pushing && mode === 'ground';
+    rs.mode = mode; rs.walkPhase = walkPhase; rs.walkSp = walkSp; rs.crouch = crouchNow; rs.steer = steerNow; rs.speed = speed; rs.push = pushing && mode === 'ground';
     rs.pushPhase = pushPhase; rs.grab = flip?.special ? 'Crash Out' : grab?.name || null; rs.grabK = flip?.special ? 1 : grab?.k || 0;
     if (flip) { fl.kind = flip.kind; fl.t = flip.t; rs.flip = fl; } else rs.flip = null;
     rs.grind = grind?.name || null; rs.balance = grind ? grind.b : man ? man.b : 0;
@@ -1017,7 +1143,7 @@ async function init() {
 
   // ---------- controller (standard mapping: PlayStation / Xbox / Switch Pro) ----------
   // ✕/A ollie, ▢/X flip, ◯/B grab, △/Y grind, R2/L2 special, Options/Start starts; stick or d-pad steers
-  const PAD_BTN = { jump: [0], grab: [1], flip: [2], grind: [3], special: [6, 7], rescue: [8], enter: [4, 5] };
+  const PAD_BTN = { jump: [0], grab: [1], flip: [2], grind: [3], special: [6, 7], rescue: [8], enter: [4, 5], walk: [10, 11] };
   const padWas = {};
   function pollPad() {
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
@@ -1052,7 +1178,17 @@ async function init() {
 
   let last = performance.now(), acc = 0, raf = 0, clock = 0, wasNear = false;
   const fxAt = new THREE.Vector3(), fxDir = new THREE.Vector3();
+  // one bad frame must never stop the game: log it once, put the skater somewhere safe, keep going
+  let frameErr = 0;
   function frame(now) {
+    try { frameBody(now); } catch (err) {
+      if (!frameErr++) console.error(err);
+      if (state === 'run') { mode = 'ground'; flip = grab = grind = man = null; try { rescue(true); } catch {} }
+      last = now;
+    }
+    raf = visible ? requestAnimationFrame(frame) : 0;
+  }
+  function frameBody(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     clock += dt;
@@ -1078,7 +1214,6 @@ async function init() {
     const near = nearShop();
     if (near !== wasNear) { wasNear = near; enterBtn.hidden = !near; if (near) enterBtn.querySelector('b').textContent = store.wallet.toLocaleString('tr-TR'); }
     renderer.render(scene, camera);
-    raf = visible ? requestAnimationFrame(frame) : 0;
   }
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
@@ -1124,7 +1259,7 @@ async function init() {
   const SHOP_CAM = new THREE.Vector3(-A + 4.6, 1.9, doorZ - 3.4), SHOP_LOOK = new THREE.Vector3(-A - 1.4, 1.5, doorZ + 0.9);
   let storeCat = 'hat', before = 'run';
   const swatches = new Map();
-  function nearShop() { return state === 'run' && mode === 'ground' && p.x < -A + 4.5 && p.z > door.z0 - 0.5 && p.z < door.z1 + 0.5; }
+  function nearShop() { return state === 'run' && (mode === 'ground' || mode === 'walk') && p.x < -A + 4.5 && p.z > door.z0 - 0.5 && p.z < door.z1 + 0.5; }
   function openStore() {
     before = state; state = 'shop';
     keys.clear(); charge = -1; speed = 0; pushing = false; vel.set(0, 0, 0);
@@ -1216,7 +1351,7 @@ async function init() {
 
   reset();
   resize();
-  say(coarse ? 'Dokun · başla' : 'Boşluk · başla', 0, 'tr');
+  showIntro(true);
   panel.classList.add('has-game');
   if (!raf) raf = requestAnimationFrame(frame);
 }

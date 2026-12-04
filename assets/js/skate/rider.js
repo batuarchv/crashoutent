@@ -161,7 +161,7 @@ export async function buildRider(deckArt) {
   const C = {
     yaw: Math.PI / 2, pelvisY: 0.82, pelvisX: 0, pelvisZ: 0, pitch: 0.15, twist: -0.3, headYaw: -0.9, headPitch: 0,
     lift: 0, bPitch: 0, bRoll: 0, bYaw: 0, bY: 0, bPivot: 0,
-    footLift: 0, push: 0, armsUp: 0, swing: 0,
+    footLift: 0, push: 0, armsUp: 0, swing: 0, walk: 0, carry: 0,
   };
   const hand = { l: new THREE.Vector3(), r: new THREE.Vector3() };
   const handGoal = { l: new THREE.Vector3(), r: new THREE.Vector3() };
@@ -169,8 +169,26 @@ export async function buildRider(deckArt) {
   const grabPt = { l: new THREE.Vector3(), r: new THREE.Vector3() };
   const J = new THREE.Vector3(), E = new THREE.Vector3(), A = new THREE.Vector3(), T = new THREE.Vector3(), W = new THREE.Vector3();
   const boardQ = new THREE.Quaternion(), shoeQ = new THREE.Quaternion(), eul = new THREE.Euler();
+  // walking: the board stands on its tail under the right arm, wheels out, held by its edge
+  const carryQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.12, -Math.PI / 2, 0, 'YXZ'));
+  const carryGrip = new THREE.Vector3(0.11, 0.02, 0.05), pole = new THREE.Vector3(), idQ = new THREE.Quaternion();
+  const walkKnee = new THREE.Vector3(0, 0, 1), walkElbow = { l: new THREE.Vector3(0.4, -0.5, -0.8).normalize(), r: new THREE.Vector3(-0.6, -0.4, -0.7).normalize() };
   const poleKnee = { l: new THREE.Vector3(1, 0, -0.5).normalize(), r: new THREE.Vector3(1, 0, 0.5).normalize() };
-  const poleElbow = new THREE.Vector3(-0.7, -0.5, 0).normalize();
+  // elbows point down, back and out to their own side, so an arm never folds across the chest
+  const poleElbow = { l: new THREE.Vector3(-0.5, -0.6, -0.6).normalize(), r: new THREE.Vector3(-0.5, -0.6, 0.6).normalize() };
+  // keep a point (root space) outside the sweater: torso radius by height in chest space, plus a margin
+  const chestM = new THREE.Matrix4(), chestInv = new THREE.Matrix4(), P = new THREE.Vector3();
+  const torsoR = (y) => (y < 0.2 ? 0.3 : y < 0.38 ? lerp(0.3, 0.29, (y - 0.2) / 0.18) : y < 0.52 ? lerp(0.29, 0.25, (y - 0.38) / 0.14) : lerp(0.25, 0.16, Math.min(1, (y - 0.52) / 0.08)));
+  function outsideTorso(pt, margin, side) {
+    P.copy(pt).applyMatrix4(chestInv);
+    if (P.y < -0.2 || P.y > 0.68) return;
+    const R = torsoR(Math.max(0, P.y)) + margin, Rz = torsoR(Math.max(0, P.y)) * 0.74 + margin;
+    const d = Math.hypot(P.x / R, P.z / Rz);
+    if (d >= 1) return;
+    if (d < 1e-3) { P.x = side === 'l' ? R : -R; }
+    else { P.x /= d; P.z /= d; }
+    pt.copy(P.applyMatrix4(chestM));
+  }
   // where the grabs take the hands, in board space (toe edge is +x, nose +z)
   const GRABS = {
     Indy: { l: [0.14, 0.02, -0.06] }, Melon: { r: [-0.14, 0.02, 0.04] }, Method: { r: [-0.14, 0.02, 0.02] },
@@ -192,8 +210,13 @@ export async function buildRider(deckArt) {
     const tgt = {
       yaw: Math.PI / 2, pelvisY: 0.84 - 0.24 * s.crouch - 0.12 * s.land, pelvisX: 0.02, pelvisZ: 0,
       pitch: 0.12 + 0.35 * s.crouch, twist: -0.3 - 0.15 * s.steer, headYaw: -0.95 + 0.2 * s.steer, headPitch: 0.05 + 0.15 * s.crouch,
-      lift: 0, bPitch: 0, bRoll: 0, bYaw: 0, bY: 0, bPivot: 0, footLift: 0, push: 0, armsUp: 0, swing: s.steer,
+      lift: 0, bPitch: 0, bRoll: 0, bYaw: 0, bY: 0, bPivot: 0, footLift: 0, push: 0, armsUp: 0, swing: s.steer, walk: 0, carry: 0,
     };
+    if (s.mode === 'walk') {                           // on foot, facing where we go
+      const st = Math.min(1, Math.abs(s.walkSp || 0) / 3);
+      tgt.walk = 1; tgt.carry = 1; tgt.yaw = 0; tgt.twist = 0; tgt.headYaw = 0; tgt.headPitch = 0.05; tgt.pitch = 0.06 + 0.06 * st;
+      tgt.pelvisX = 0; tgt.pelvisZ = 0; tgt.pelvisY = 0.88 - Math.abs(Math.sin((s.walkPhase || 0) * Math.PI)) * 0.03 * st; tgt.swing = 0;
+    }
     const air = s.mode === 'air';
     if (s.mode === 'ground' && s.push) {               // turned to face the nose, back foot down to push
       tgt.push = 1; tgt.yaw = 0.5; tgt.twist = 0.1; tgt.headYaw = -0.15; tgt.pitch = 0.3; tgt.pelvisY = 0.74; tgt.pelvisZ = 0.12; tgt.pelvisX = 0.08;
@@ -268,7 +291,14 @@ export async function buildRider(deckArt) {
     head.rotation.set(0, C.headYaw - C.twist, 0);
     root.updateMatrixWorld(true);
     rootInv.copy(root.matrixWorld).invert();
+    if (C.carry > 0.002) {
+      posOf(shR, W);
+      v1.set(W.x * 1.55, 0.62, 0.04);
+      boardPos.position.lerp(v1, C.carry);
+      board.quaternion.slerp(carryQ, C.carry);
+    }
     boardPos.updateMatrixWorld(true);
+    chestM.copy(rootInv).multiply(chest.matrixWorld); chestInv.copy(chestM).invert();
 
     // ----- legs -----
     const onBoard = s.mode !== 'bail';
@@ -291,7 +321,15 @@ export async function buildRider(deckArt) {
         footBoard = C.footLift <= 0.01;
       }
       if (!onBoard) T.set(side === 'r' ? 0.35 : -0.1, 0.12, bz * 1.3);
-      solve(A, T, lg.a, lg.b, poleKnee[side], J, E);
+      if (C.walk > 0.002) {                                     // a simple gait: feet under the hips, striding
+        const ph = (s.walkPhase || 0) * Math.PI + (side === 'l' ? Math.PI : 0);
+        const st = Math.min(1, Math.abs(s.walkSp || 0) / 3) * Math.sign(s.walkSp || 1);
+        W.set(A.x * 0.9, ANKLE + Math.max(0, Math.cos(ph)) * 0.1 * Math.abs(st), A.z + Math.sin(ph) * 0.26 * st);
+        T.lerp(W, C.walk);
+        footBoard = footBoard && C.walk < 0.5;
+      }
+      pole.copy(poleKnee[side]).lerp(walkKnee, C.walk).normalize();
+      solve(A, T, lg.a, lg.b, pole, J, E);
       bone(lg.u, A, J); bone(lg.l, J, E);
       shoes[side].position.copy(E).y -= ANKLE;
       // shoes lie across the deck (toes to the toe edge); the front one turns forward to push
@@ -299,6 +337,7 @@ export async function buildRider(deckArt) {
       shoeQ.setFromAxisAngle(Y, Math.PI / 2 - turn);
       if (footBoard && onBoard) shoes[side].quaternion.copy(boardQ).multiply(shoeQ);
       else shoes[side].quaternion.copy(shoeQ);
+      if (C.walk > 0.002) shoes[side].quaternion.slerp(idQ, C.walk);
     }
 
     // ----- arms -----
@@ -323,7 +362,15 @@ export async function buildRider(deckArt) {
         T.copy(grabPt[side]).applyMatrix4(board.matrixWorld).applyMatrix4(rootInv);
         hand[side].copy(handGoal[side]).lerp(T, handW[side]);
       } else hand[side].copy(handGoal[side]);
-      solve(A, hand[side], ar.a, ar.b, poleElbow, J, E);
+      if (C.walk > 0.002) {                                     // left arm swings, right hand holds the board
+        if (side === 'r') T.copy(carryGrip).applyMatrix4(board.matrixWorld).applyMatrix4(rootInv);
+        else T.set(A.x * 1.15, A.y - 0.5, A.z - Math.sin((s.walkPhase || 0) * Math.PI) * 0.22 * Math.min(1, Math.abs(s.walkSp || 0) / 3));
+        hand[side].lerp(T, side === 'r' ? C.carry : C.walk);
+      }
+      if (handW[side] < 0.5) outsideTorso(hand[side], 0.11, side);
+      pole.copy(poleElbow[side]).lerp(walkElbow[side], C.walk).normalize();
+      solve(A, hand[side], ar.a, ar.b, pole, J, E);
+      outsideTorso(J, 0.08, side);
       bone(ar.u, A, J);
       // forearm stops at the wrist, the mitt sits on the end
       const dir = v3.subVectors(E, J).normalize();

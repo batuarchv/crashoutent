@@ -7,21 +7,29 @@
 //   deck      x  27..46,  z -26..-14  top 3.4, underside 3.0, a ramp down to the east
 //   metro     x  31..60,  z  -9..14   platform -4.5, track pit -5.7, stairs-ramp down at x 31..41
 //   sewer     x  48..54,  z  14..40   a U pipe, floor -6.2
+//   metro B   x  31..60,  z -13..-9   the far platform, across the tracks
+//   passage   x  42..46,  z -27..-13  under the yard, stairs up into the park
+//   park      x -26..60,  z -66..-27  grass, trees, a fountain; a gate from the main lot too
 import * as THREE from 'three';
 import * as art from './art.js?v=2';
 
 export const ZONES = {
   deck: [26.6, -26, 46, -14],
-  metro: [31, -9, 59.7, 13.7],
+  metro: [31, -13, 59.7, 13.7],
+  platformB: [31, -13, 59.7, -9],
+  passage: [42, -37.5, 46, -13],
+  park: [-26, -66, 60.3, -26.6],
+  fountain: [17, -46],
   pit: [31, -9, 59.7, -4],
   sewer: [48, 13.7, 54, 40],
   yard: [26.3, -26.3, 60.3, 14.3],
 };
 
 export function buildWorld(k) {
-  const { scene, M, lam, FONT, addEl, block, holes, rails, railData, rail, ledge, quarter, wallBox, fence, paint, paintWall, piecePalette, imgs } = k;
+  const { scene, M, lam, FONT, addEl, block, holes, rails, railData, rail, ledge, quarter, kicker, wallBox, fence, paint, paintWall, piecePalette, imgs } = k;
   const { cover, ttSign, logo, sulga, se7en, mascots } = imgs;
   const r = art.rng(77);
+  const fountain = {};
 
   // ---------- materials ----------
   const metres = (c, tile) => { const t = art.tex(c); t.repeat.set(1 / tile, 1 / tile); return t; };
@@ -136,12 +144,17 @@ export function buildWorld(k) {
   }
   // floors
   block(U[0], -4, U[2], U[3], FLOOR - 1.5, FLOOR);                     // platform
-  block(U[0], U[1], U[2], -4, PIT - 0.5, PIT);                         // track pit
+  block(U[0], -9, U[2], -4, PIT - 0.5, PIT);                           // track pit
+  block(U[0], U[1], U[2], -9, FLOOR - 1.5, FLOOR);                     // the far platform
   flat(U[0], -4, U[2], U[3], FLOOR, platformMat);
-  flat(U[0], U[1], U[2], -4, PIT, gravelMat);
+  flat(U[0], -9, U[2], -4, PIT, gravelMat);
+  flat(U[0], U[1], U[2], -9, FLOOR, platformMat);
   const lip = new THREE.Mesh(new THREE.BoxGeometry(U[2] - U[0], 0.02, 0.45), yellow); lip.position.set((U[0] + U[2]) / 2, FLOOR + 0.005, -3.78); scene.add(lip);
   plane(U[2] - U[0], FLOOR - PIT, lam({ color: '#3b3836' }), (U[0] + U[2]) / 2, (FLOOR + PIT) / 2, -4.0, 0);
   rails.push(railData(U[0] + 0.6, -4.02, U[2] - 0.6, -4.02, FLOOR, 'ledge'));     // grind the platform edge
+  const lipB = lip.clone(); lipB.position.z = -9.22; scene.add(lipB);
+  plane(U[2] - U[0], FLOOR - PIT, lam({ color: '#3b3836' }), (U[0] + U[2]) / 2, (FLOOR + PIT) / 2, -9.0, 0);
+  rails.push(railData(U[0] + 0.6, -8.98, U[2] - 0.6, -8.98, FLOOR, 'ledge'));     // and the far one
   // track: two rails you can grind, sleepers under them
   for (const z of [-7.25, -5.75]) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(U[2] - U[0], 0.14, 0.09), lam({ color: '#8d8882', emissive: '#151413' })); bar.position.set((U[0] + U[2]) / 2, PIT + 0.07, z); scene.add(bar);
@@ -152,9 +165,10 @@ export function buildWorld(k) {
   for (let i = 0; i < 40; i++) { dm.position.set(U[0] + 0.5 + i * ((U[2] - U[0] - 1) / 39), PIT + 0.04, -6.5); dm.updateMatrix(); sleeper.setMatrixAt(i, dm.matrix); }
   scene.add(sleeper);
   // walls (tiled), ceiling with the stair opening
-  wallBox(30.7, -9.3, 30.7, 14.0, CEIL - (PIT - 0.7), tileMat, PIT - 0.7);
-  wallBox(60.0, -9.3, 60.0, 14.0, CEIL - (PIT - 0.7), tileMat, PIT - 0.7);
-  wallBox(30.4, -9.3, 60.3, -9.3, CEIL - (PIT - 0.7), tileMat, PIT - 0.7);
+  wallBox(30.7, -13.3, 30.7, 14.0, CEIL - (PIT - 0.7), tileMat, PIT - 0.7);
+  wallBox(60.0, -13.3, 60.0, 14.0, CEIL - (PIT - 0.7), tileMat, PIT - 0.7);
+  wallBox(30.4, -13.3, 41.7, -13.3, CEIL - (PIT - 0.7), tileMat, PIT - 0.7);     // the far wall, open to the passage
+  wallBox(46.3, -13.3, 60.3, -13.3, CEIL - (PIT - 0.7), tileMat, PIT - 0.7);
   wallBox(30.4, 14.0, 48.2, 14.0, CEIL - (FLOOR - 2), tileMat, FLOOR - 2);
   wallBox(53.8, 14.0, 60.3, 14.0, CEIL - (FLOOR - 2), tileMat, FLOOR - 2);
   {
@@ -167,24 +181,25 @@ export function buildWorld(k) {
   for (const [x, z] of [[37, 1], [45, 1], [53, 1], [45, 9], [53, 9]]) solidBox(x - 0.35, z - 0.35, x + 0.35, z + 0.35, FLOOR, CEIL, tileMat);
   ledge(39, 12.7, 46.5, 12.7, FLOOR + 0.48, 0.7, FLOOR);
   const tube = new THREE.MeshBasicMaterial({ color: '#eef4ff' });
-  for (let x = 34; x < 59; x += 4.2) for (const z of [-6.5, 2, 10.5]) { const t = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, 0.12), tube); t.position.set(x, CEIL - 0.05, z); scene.add(t); }
+  for (let x = 34; x < 59; x += 4.2) for (const z of [-11, -6.5, 2, 10.5]) { const t = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, 0.12), tube); t.position.set(x, CEIL - 0.05, z); scene.add(t); }
   pointLight(0xdfe8ff, 14, 18, 40, -1.2, 2);
   pointLight(0xdfe8ff, 14, 18, 53, -1.2, 2);
   // station name boards, ads and paint over the tiles
   const board = sign(6, 0.7, (x, w, h) => { x.fillStyle = '#1d2b52'; x.fillRect(0, 0, w, h); x.fillStyle = '#c8191d'; x.fillRect(0, h - 6, w, 6); x.fillStyle = '#f1ece4'; x.font = `800 ${h * 0.5}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('CRASH//OUT', w / 2, h * 0.46); x.font = `700 ${h * 0.28}px ${FONT}`; x.textAlign = 'left'; x.fillText('M34', 10, h * 0.46); });
   plane(6, 0.7, board, 45, -1.6, 13.68, Math.PI);
-  plane(6, 0.7, board, 38, -1.6, -8.98, 0);
-  plane(6, 0.7, board, 54, -1.6, -8.98, 0);
+  plane(6, 0.7, board, 36, -1.6, -13.0, 0);
+  plane(6, 0.7, board, 53, -1.6, -13.0, 0);
   const ad = (im, bg, label) => sign(1.6, 2.2, (x, w, h) => {
     x.fillStyle = '#0c0b0b'; x.fillRect(0, 0, w, h); x.fillStyle = bg; x.fillRect(6, 6, w - 12, h - 12);
     if (im) { const s = Math.min((w - 24) / im.width, (h * 0.62) / im.height); x.drawImage(im, w / 2 - im.width * s / 2, 14, im.width * s, im.height * s); }
     x.fillStyle = bg === '#f1ece4' ? '#0c0b0b' : '#f1ece4'; x.font = `800 ${h * 0.07}px ${FONT}`; x.textAlign = 'center'; x.fillText(label, w / 2, h * 0.84);
   });
   [[cover, '#111', 'CRASH//OUT', 34], [ttSign, '#c8191d', 'TABAK//TRAFİK', 42.5], [cover, '#111', 'ŞİMDİ YAYINDA', 50], [mascots[3], '#f1ece4', 'CRASH OUT NIGHTS', 57]]
-    .forEach(([im, bg, label, x]) => plane(1.6, 2.2, ad(im, bg, label), x, -3.1, -8.98, 0));
+    .forEach(([im, bg, label, x]) => plane(1.6, 2.2, ad(im, bg, label), x < 42 ? x - 1 : x, -3.1, -12.98, 0));
   [[mascots[0], '#004fff', 'SE7EN OF 34', 36], [cover, '#111', 'CRASH//OUT', 41], [sulga, '#0c0b0b', 'SULGA', 49], [mascots[7], '#c8191d', 'BOMB', 57.5]]
     .forEach(([im, bg, label, x]) => plane(1.6, 2.2, ad(im, bg, label), x, -2.9, 13.68, Math.PI));
-  paint(paintWall(28.7, 4.6, 909, { tags: 34, stickers: 6, pieces: [{ text: 'M34', fill: piecePalette[0], u: 0.55, y: 0.9, s: 1.6 }] }), 28.7, 4.6, 45.35, PIT + 2.3 - 0.4, -8.97, 0);
+  paint(paintWall(11, 4.6, 909, { tags: 16, stickers: 4, pieces: [{ text: 'M34', fill: piecePalette[0], u: 0.55, y: 0.9, s: 1.6 }] }), 11, 4.6, 36.1, FLOOR + 1.9, -12.97, 0);
+  paint(paintWall(13.7, 4.6, 912, { tags: 20, stickers: 4, pieces: [{ text: 'PARK ↑', fill: piecePalette[3], u: 0.25, y: 1.2, s: 1.4 }] }), 13.7, 4.6, 53.2, FLOOR + 1.9, -12.97, 0);
   paint(paintWall(17, 3.6, 910, { tags: 26, stickers: 10, pieces: [{ text: 'CRASH', fill: piecePalette[2], u: 0.5, y: 1.0, s: 1.6 }] }), 17, 3.6, 39.6, FLOOR + 1.8, 13.67, Math.PI);
   // tunnel mouths at both ends of the track
   const mouth = new THREE.MeshBasicMaterial({ color: '#030303' });
@@ -256,8 +271,155 @@ export function buildWorld(k) {
   pointLight(0xb8ffa0, 6, 14, 51, -1.8, 24);
   pointLight(0xb8ffa0, 5, 12, 51, -1.8, 35);
 
+  // ---------- from the far platform: a passage under the yard, stairs up into the park ----------
+  {
+    const P = ZONES.passage;                                             // x 42..46, z -37.5..-13
+    block(P[0], -27.5, P[2], -13.2, FLOOR - 1.5, FLOOR);
+    flat(P[0], -27.5, P[2], -13.2, FLOOR, platformMat);
+    flat(P[0], -27.5, P[2], -13.2, CEIL, ceilingMat, true);
+    wallBox(41.7, -37.8, 41.7, -13.3, -(FLOOR - 1), tileMat, FLOOR - 1);
+    wallBox(46.3, -37.8, 46.3, -13.3, -(FLOOR - 1), tileMat, FLOOR - 1);
+    holes.push([P[0], -37.5, P[2], -27.5]);
+    // stairs-ramp: -4.5 at the passage end, the street at the top (north)
+    addEl({ cx: 44, cz: -32.5, a: Math.PI, W: 4, z0: -5, z1: 5, xs: [-5, 5], prof: (lz) => FLOOR * (5 - lz) / 10, bot: FLOOR - 0.1 }, stairMat, tileMat);
+    for (let z = -26; z > -13.5; z -= 4.2) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 1.8), tube); t.position.set(44, CEIL - 0.05, z); scene.add(t); }
+    pointLight(0xdfe8ff, 6, 12, 44, -1.4, -21);
+    paint(paintWall(14, 3.6, 913, { tags: 22, stickers: 6, pieces: [{ text: 'PARK', fill: piecePalette[1], u: 0.5, y: 1.6, s: 1.8 }] }), 14, 3.6, 41.42, FLOOR + 1.8, -20.5, Math.PI / 2);
+    paint(paintWall(14, 3.6, 914, { tags: 22, stickers: 6, pieces: [{ img: mascots[5], u: 0.4, y: 1.8, s: 2 }] }), 14, 3.6, 46.58, FLOOR + 1.8, -20.5, -Math.PI / 2);
+    // railings around the opening up top, open to the north
+    for (const [x0, z0, x1, z1] of [[41.7, -37.5, 42.0, -27.2], [46.0, -37.5, 46.3, -27.2], [41.7, -27.5, 46.3, -27.2]]) {
+      block(x0, z0, x1, z1, 0, 1.05);
+      const len = Math.max(x1 - x0, z1 - z0), along = x1 - x0 > z1 - z0;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(along ? len : 0.06, 0.06, along ? 0.06 : len), steel); bar.position.set((x0 + x1) / 2, 1.02, (z0 + z1) / 2); scene.add(bar);
+      const pnl = new THREE.Mesh(new THREE.BoxGeometry(along ? len : 0.03, 0.7, along ? 0.03 : len), lam({ color: '#1d2b52', emissive: '#05070d' })); pnl.position.set((x0 + x1) / 2, 0.5, (z0 + z1) / 2); scene.add(pnl);
+    }
+  }
+
+  // ---------- the park: grass, paths, trees, a fountain with a rim you can grind ----------
+  const PK = ZONES.park, [FX, FZ] = ZONES.fountain;
+  wallBox(PK[0] - 0.3, PK[1], PK[0] - 0.3, -26.3, 2.4);
+  wallBox(PK[0] - 0.3, PK[1], PK[2], PK[1], 2.4);
+  wallBox(PK[2], PK[1], PK[2], -26.3, 2.4);
+  fence(PK[0] - 0.3, PK[1], PK[0] - 0.3, -26.3); fence(PK[0] - 0.3, PK[1], PK[2], PK[1]); fence(PK[2], PK[1], PK[2], -26.3);
+  const grassC = (() => {
+    const [c, x] = art.blank(64, 64);
+    x.fillStyle = '#1f2e1c'; x.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 700; i++) { const g = 34 + Math.floor(r() * 40); x.fillStyle = `rgb(${g - 14},${g + 12},${g - 18})`; x.fillRect(r() * 64, r() * 64, 1, 1 + Math.floor(r() * 2)); }
+    return c;
+  })();
+  {
+    const sh = new THREE.Shape([new THREE.Vector2(PK[0], -PK[1]), new THREE.Vector2(PK[2], -PK[1]), new THREE.Vector2(PK[2], -PK[3]), new THREE.Vector2(PK[0], -PK[3])].reverse());
+    sh.holes.push(new THREE.Path([new THREE.Vector2(41.6, 37.8), new THREE.Vector2(46.4, 37.8), new THREE.Vector2(46.4, 27.1), new THREE.Vector2(41.6, 27.1)]));
+    const g = new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
+    const uv = g.attributes.uv, pp = g.attributes.position;
+    for (let i = 0; i < pp.count; i++) uv.setXY(i, pp.getX(i) / 3, pp.getZ(i) / 3);
+    const m = new THREE.Mesh(g, lam({ map: art.tex(grassC), emissive: '#060a05' })); m.position.y = 0.006; scene.add(m);
+  }
+  // paths: from the gate in the main lot, from the stairs, round the fountain
+  const pathMat = lam({ map: metres(art.concrete({ base: [104, 98, 90], seed: 51, stains: 3, cracks: 1 }), 2), polygonOffset: true, polygonOffsetFactor: -1 });
+  const path = (ax, az, bx, bz, w) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len).rotateX(-Math.PI / 2), pathMat);
+    m.position.set((ax + bx) / 2, 0.012, (az + bz) / 2); m.rotation.y = Math.atan2(bx - ax, bz - az); scene.add(m);
+  };
+  path(22.75, -26.6, FX + 2, FZ + 5.5, 3.2);
+  path(44, -37.6, FX + 5.5, FZ + 1, 3.2);
+  path(FX - 5.5, FZ, PK[0] + 2, FZ, 3);
+  path(FX, FZ - 5.5, FX, PK[1] + 1, 3);
+  { const ring = new THREE.Mesh(new THREE.RingGeometry(4.3, 7.2, 32).rotateX(-Math.PI / 2), pathMat); ring.position.set(FX, 0.013, FZ); scene.add(ring); }
+  // the fountain: an octagonal rim (a ledge all the way round), water, a column and its spray
+  {
+    const R = 4.2, n = 8, rimMat = lam({ map: metres(art.concrete({ base: [150, 144, 134], seed: 52, cracks: 1 }), 1.5) });
+    for (let i = 0; i < n; i++) {
+      const a0 = ((i + 0.5) / n) * Math.PI * 2, a1 = ((i + 1.5) / n) * Math.PI * 2;
+      ledge(FX + Math.cos(a0) * R, FZ + Math.sin(a0) * R, FX + Math.cos(a1) * R, FZ + Math.sin(a1) * R, 0.55, 0.5);
+    }
+    block(FX - 2.7, FZ - 2.7, FX + 2.7, FZ + 2.7, 0, 0.3);
+    const wc = (() => { const [c, x] = art.blank(64, 64); x.fillStyle = '#1d4560'; x.fillRect(0, 0, 64, 64); for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(170,220,255,${0.15 + r() * 0.3})`; x.fillRect(r() * 64, r() * 64, 4 + r() * 8, 1); } return c; })();
+    const wt = art.tex(wc); wt.repeat.set(2, 2);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(R - 0.1, 8, Math.PI / 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: wt, transparent: true, opacity: 0.92 }));
+    pool.position.set(FX, 0.36, FZ); scene.add(pool);
+    block(FX - 0.6, FZ - 0.6, FX + 0.6, FZ + 0.6, 0, 1.6);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.6, 1.6, 10), rimMat); col.position.set(FX, 0.8, FZ); scene.add(col);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.45, 0.35, 12), rimMat); bowl.position.set(FX, 1.75, FZ); scene.add(bowl);
+    const bowlW = new THREE.Mesh(new THREE.CircleGeometry(1.4, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: wt, transparent: true, opacity: 0.9 })); bowlW.position.set(FX, 1.9, FZ); scene.add(bowlW);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.7, 8), rimMat); top.position.set(FX, 2.2, FZ); scene.add(top);
+    pointLight(0x9fd0ff, 9, 16, FX, 3.2, FZ);
+    fountain.water = wt;
+  }
+  // spray: drops shot up from the top, falling back into the bowl and the pool
+  {
+    const N = 360, pos = new Float32Array(N * 3), vel = new Float32Array(N * 3);
+    const shoot = (i, t) => {
+      const a = Math.random() * Math.PI * 2, out = 0.5 + Math.random() * 1.3, inner = Math.random() < 0.35;
+      pos[i * 3] = FX; pos[i * 3 + 1] = 2.55; pos[i * 3 + 2] = FZ;
+      vel[i * 3] = Math.cos(a) * out * (inner ? 0.5 : 1); vel[i * 3 + 1] = (inner ? 2.6 : 4.2) + Math.random() * 1.2; vel[i * 3 + 2] = Math.sin(a) * out * (inner ? 0.5 : 1);
+      if (t) for (let k = 0; k < 3; k++) pos[i * 3 + k] += vel[i * 3 + k] * t, k === 1 && (vel[i * 3 + 1] -= 9.8 * t);
+    };
+    for (let i = 0; i < N; i++) shoot(i, Math.random() * 1.2);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: '#cfeeff', size: 0.11, transparent: true, opacity: 0.85, depthWrite: false }));
+    pts.frustumCulled = false; scene.add(pts);
+    fountain.step = (dt) => {
+      for (let i = 0; i < N; i++) {
+        vel[i * 3 + 1] -= 9.8 * dt;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        const d = Math.hypot(pos[i * 3] - FX, pos[i * 3 + 2] - FZ);
+        if ((pos[i * 3 + 1] < 1.9 && d < 1.45 && vel[i * 3 + 1] < 0) || pos[i * 3 + 1] < 0.36) shoot(i, 0);
+      }
+      g.attributes.position.needsUpdate = true;
+    };
+  }
+  // trees: a trunk you bump into and a few lumps of leaves
+  {
+    const SPOTS = [[-20, -32], [-14, -38], [-22, -47], [-8, -60], [-19, -59], [2, -33], [6, -59], [-3, -45], [30, -59], [36, -47], [53, -47], [56, -61], [51, -34], [28, -36], [9, -38], [-12, -52], [40, -62], [57, -40], [24, -63], [-24, -64]];
+    const trunkG = new THREE.CylinderGeometry(0.16, 0.24, 2.8, 6), leafG = new THREE.IcosahedronGeometry(1, 0);
+    const trunks = new THREE.InstancedMesh(trunkG, lam({ color: '#3b2b20' }), SPOTS.length);
+    const leaves = new THREE.InstancedMesh(leafG, lam({ color: '#2d4a29', flatShading: true, emissive: '#070c06' }), SPOTS.length * 3);
+    const dm2 = new THREE.Object3D();
+    SPOTS.forEach(([x, z], i) => {
+      block(x - 0.28, z - 0.28, x + 0.28, z + 0.28, 0, 2.6);
+      const s = 0.85 + r() * 0.45;
+      dm2.position.set(x, 1.4 * s, z); dm2.rotation.set(0, r() * 3, 0); dm2.scale.set(s, s, s); dm2.updateMatrix(); trunks.setMatrixAt(i, dm2.matrix);
+      for (let k = 0; k < 3; k++) {
+        const ls = (1.2 + r() * 0.7) * s;
+        dm2.position.set(x + (r() - 0.5) * 1.4 * s, (2.7 + k * 0.7 + r() * 0.4) * s, z + (r() - 0.5) * 1.4 * s);
+        dm2.rotation.set(r() * 3, r() * 3, r() * 3); dm2.scale.set(ls, ls * 0.85, ls); dm2.updateMatrix(); leaves.setMatrixAt(i * 3 + k, dm2.matrix);
+      }
+    });
+    scene.add(trunks, leaves);
+  }
+  // benches (ledges), a rail by the west path, lamps (light without the cost: just glow), a mural
+  ledge(FX - 8.6, FZ - 3, FX - 8.6, FZ + 3, 0.45, 0.6);
+  ledge(FX + 8.6, FZ - 3, FX + 8.6, FZ + 3, 0.45, 0.6);
+  ledge(30, -53, 37, -53, 0.45, 0.6);
+  ledge(-8, -36, -1, -36, 0.45, 0.6);
+  rail(-18, -44, -6, -44, 0.6);
+  kicker(-16, -55, -Math.PI / 2);
+  {
+    const glowT = art.tex(art.glow('255,214,160'), { wrap: false, nearest: false });
+    for (const [x, z] of [[FX - 7.5, FZ - 6], [FX + 7.5, FZ + 6], [FX + 7.5, FZ - 6], [FX - 7.5, FZ + 6], [24.5, -30], [41, -40], [-20, -42], [12, -62]]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.4, 6), steel); post.position.set(x, 1.7, z); scene.add(post);
+      const lampHead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe6bf' })); lampHead.position.set(x, 3.5, z); scene.add(lampHead);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.6 })); halo.scale.setScalar(2.4); halo.position.set(x, 3.5, z); scene.add(halo);
+    }
+  }
+  paint(paintWall(36, 2.4, 1201, { from: 0, to: 2.4, tags: 40, stickers: 12, pieces: [
+    { text: 'PARK', fill: piecePalette[0], u: 0.3, y: 1.25, s: 1.6 },
+    { img: mascots[1], u: 0.55, y: 1.2, s: 1.8 },
+    { text: 'CRASH', fill: piecePalette[2], u: 0.8, y: 1.2, s: 1.4 },
+  ] }), 36, 2.4, FX, 1.2, PK[1] + 0.31, 0);
+  // the M sign at the top of the park stairs
+  {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3, 6), steel); post.position.set(47, 1.5, -38); scene.add(post);
+    const mMat2 = sign(1, 1, (x, w, h) => { x.fillStyle = '#c8191d'; x.fillRect(0, 0, w, h); x.fillStyle = '#f1ece4'; x.font = `800 ${h * 0.78}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('M', w / 2, h * 0.55); });
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), mMat2); cube.position.set(47, 3.3, -38); scene.add(cube);
+  }
+
   function update(dt) {
     waterT.offset.y -= dt * 0.4;
+    fountain.step?.(dt);
+    if (fountain.water) fountain.water.offset.x += dt * 0.05;
     // the train: a long wait, a warning, then it comes through the station
     if (!T.on) {
       T.wait -= dt;

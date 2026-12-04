@@ -417,7 +417,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   display: grid; gap: 8px;
   grid-template-columns: 58px 58px 1fr 58px 58px 58px;
   grid-template-rows: 52px 58px;
-  grid-template-areas: ". . . flip grab grind" "left right . special jump jump";
+  grid-template-areas: "walk . . flip grab grind" "left right . special jump jump";
 }
 .game__pad[hidden] { display: none; }
 .game__pad button {
@@ -439,6 +439,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .game__pad [data-act="flip"] { grid-area: flip; } .game__pad [data-act="grab"] { grid-area: grab; }
 .game__pad [data-act="grind"] { grid-area: grind; } .game__pad [data-act="jump"] { grid-area: jump; border-color: var(--accent, #cc3300); }
 .game__pad [data-act="special"] { grid-area: special; opacity: 0.35; }
+.game__pad [data-act="walk"] { grid-area: walk; font-size: 11px; }
 .game.is-special .game__pad [data-act="special"] { opacity: 1; border-color: #ff5a1f; color: #ff5a1f; }
 .game__pad:not([hidden]) ~ .game__combo { bottom: 136px; }
 .game__hint {
@@ -453,6 +454,47 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   transition: opacity 0.4s;
 }
 .game__hint.is-off { opacity: 0; }
+.game__hint { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; max-width: 980px; }
+.game__chip { white-space: nowrap; }
+.game__hint kbd, .game__intro kbd {
+  display: inline-grid; place-items: center; min-width: 22px; padding: 1px 6px;
+  border: 1px solid rgba(221, 221, 221, 0.45); border-bottom-width: 2px; border-radius: 5px;
+  font-family: var(--label); font-weight: 700; font-size: 11px; color: var(--paper); background: rgba(255, 255, 255, 0.04);
+}
+/* the how-to card over the game before it starts (and on H) */
+.game__intro {
+  position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: clamp(8px, 1.6vh, 16px); padding: 56px var(--pad) 20px; text-align: center;
+  background: rgba(0, 0, 0, 0.78); cursor: pointer; animation: intro-in 0.3s var(--ease);
+}
+.game__intro[hidden] { display: none; }
+.game__intro h3 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(20px, 2.6vw, 34px); text-transform: uppercase; letter-spacing: 0.02em; }
+.game__intro-mode { margin: 0; font-family: var(--label); font-size: 13px; font-weight: 600; color: var(--muted); }
+.game__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 190px)); gap: 10px; }
+.game__card {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, 0.03);
+}
+.game__card b { font-family: var(--label); font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--paper); }
+.game__card span { font-family: var(--font); font-size: 12px; line-height: 1.35; color: var(--muted); }
+.game__caps { display: flex; gap: 5px; align-items: center; min-height: 64px; }
+.game__intro .game__caps kbd { min-width: 36px; height: 34px; padding: 0 8px; font-size: 13px; border-bottom-width: 3px; border-radius: 7px; }
+.game__intro kbd.is-wide { min-width: 132px; }
+.game__intro kbd.is-hot { border-color: var(--flame); color: #ff5a1f; }
+.game__arrows { display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: 30px 30px; gap: 4px; grid-template-areas: ". u ." "l d r"; min-height: 64px; align-content: center; }
+.game__intro .game__arrows kbd { min-width: 0; height: 30px; padding: 0; font-size: 13px; border-bottom-width: 3px; border-radius: 6px; }
+.game__intro-tip { margin: 0; font-family: var(--font); font-size: 12px; color: var(--muted); }
+.game__intro-go { margin: 0; font-family: var(--label); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: #ff5a1f; animation: intro-blink 1.6s ease-in-out infinite; }
+@keyframes intro-blink { 50% { opacity: 0.45; } }
+@keyframes intro-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .game__intro-go { animation: none; } }
+.is-intro .game__pad, .is-intro .game__combo, .is-intro .game__msg, .is-intro .game__mission { visibility: hidden; }
+@media (max-width: 640px) {
+  .game__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .game__card { padding: 8px 6px; } .game__caps, .game__arrows { min-height: 44px; }
+  .game__intro { padding-top: 44px; overflow-y: auto; justify-content: flex-start; }
+  .game__intro-tip { display: none; }
+}
 .game.is-over .game__score { animation: shake 0.4s; }
 @keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 
