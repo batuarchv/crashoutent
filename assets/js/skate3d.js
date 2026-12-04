@@ -12,7 +12,7 @@ import * as art from './skate/art.js?v=2';
 import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
 import { buildSfx } from './skate/sfx.js?v=1';
 import { loadMissions } from './skate/missions.js?v=1';
-import { buildBoard } from './skate/board.js?v=1';
+import { buildBoard } from './skate/board.js?v=2';
 
 const panel = document.getElementById('oyun');
 const canvas = panel?.querySelector('.game__canvas');

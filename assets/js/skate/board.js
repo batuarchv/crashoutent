@@ -1,9 +1,9 @@
 // The shared scoreboard. Scores go into a Google Form (the same way the newsletter signs people up)
 // and come back from the form's response sheet, published as CSV. Anything read back is shown as
 // plain text, trimmed and range-checked, so a bad row can't break the page.
-const FORM = '';          // https://docs.google.com/forms/d/e/<id>/formResponse
-const ENTRY = { nick: '', score: '', up: '', mode: '' };
-const CSV = '';           // https://docs.google.com/spreadsheets/d/e/<id>/pub?output=csv
+const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScyb5EKL11tqxGb2d0Eb00bpmTfSBedY3UPeAJptcKht2-Zhg/formResponse';
+const ENTRY = { nick: 'entry.519810729', score: 'entry.645205969', up: 'entry.1012390276', mode: 'entry.592436685' };
+const CSV = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTF-_j_xL0jznrUKNCAuCxusD6RNeu4XKn1ipu5oJhQxuNr7cV0GFh3DZrDHYYFxjfydGBH0Rlrl8bm/pub?output=csv';
 const NICK_KEY = 'co-skate3d-nick', SENT_KEY = 'co-skate3d-sent';
 const MAX_SCORE = 50000000;
 
