@@ -261,6 +261,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* ---------- game ---------- */
 .game { place-content: stretch; grid-template-rows: auto 1fr auto; padding-left: 0; padding-right: 0; }
+.game__pad:not([hidden]) ~ .game__combo { bottom: 92px; }
 .game__hud {
   display: flex;
   justify-content: space-between;
@@ -274,14 +275,57 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .game__score { font-size: clamp(40px, 6vw, 96px); line-height: 1; font-variant-numeric: tabular-nums; }
 .game__best-wrap { font-size: 14px; color: var(--muted); }
 .game__best { color: var(--paper); font-variant-numeric: tabular-nums; }
-.game__canvas { width: 100%; height: 100%; min-height: 260px; max-height: 520px; align-self: end; cursor: pointer; touch-action: manipulation; }
+.game__stage { position: relative; height: min(70svh, 720px); min-height: 320px; align-self: center; margin: 12px 0; }
+.game__canvas { display: block; width: 100%; height: 100%; cursor: pointer; outline: 0; touch-action: none; }
+.no-game .game__stage, .no-game .game__hint { display: none; }
+.game__msg {
+  position: absolute; left: 0; right: 0; top: 16%;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(26px, 4vw, 60px);
+  text-transform: uppercase;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+  transition: opacity 0.25s, transform 0.35s var(--ease);
+}
+.game__msg.is-on { opacity: 1; transform: none; }
+.game__combo {
+  position: absolute; left: var(--pad); right: var(--pad); bottom: 18px;
+  text-align: center;
+  font-family: var(--label);
+  font-weight: 700;
+  font-size: clamp(14px, 1.4vw, 19px);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--paper);
+  pointer-events: none;
+}
+.game__pad { position: absolute; inset: auto 12px 12px; display: grid; grid-template-columns: 64px 64px 1fr 76px 76px; gap: 10px; }
+.game__pad[hidden] { display: none; }
+.game__pad button {
+  height: 64px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  font-family: var(--label);
+  font-weight: 700;
+  font-size: 15px;
+  text-transform: uppercase;
+  background: rgba(0, 0, 0, 0.35);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.game__pad button:active { background: var(--stroke); }
+.game__pad [data-act="flip"] { grid-column: 4; }
 .game__hint {
   justify-self: center;
+  padding: 0 var(--pad);
+  text-align: center;
   font-family: var(--label);
   font-size: 13px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
   color: var(--muted);
   transition: opacity 0.4s;
 }

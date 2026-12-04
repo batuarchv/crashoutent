@@ -2,59 +2,20 @@
 // (tools/mascot/build_mascot.py) and lit like a studio product shot on pure black.
 // Matte surfaces with a very fine grain, rim light to separate the black body from the background.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { loadMascot } from './mascot.js?v=1';
 
 const canvas = document.querySelector('.hero__canvas');
 const section = document.querySelector('.hero');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 window.__co3d = true;
 
-const MODEL = 'assets/models/crashout_mascot.glb?v=10';   // Draco-compressed
-const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 // rest pose: three-quarter view like the branding render
 const REST_Y = -0.42, REST_X = 0.06;
-
-// Matte clay surface: uneven tone, soft thumb-pressed lumps and fine grit in the normal, no shine.
-// (Blender's micro-bump does not travel in glTF, so it is done here in the shader.)
-function addClay(material, { tone = 0.03, lumps = 0.003, grit = 0.0005, scale = 1 } = {}) {
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCoPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoPos = position;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec3 vCoPos;
-float coHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float coNoise(vec3 x) {
-  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(coHash(i), coHash(i + vec3(1,0,0)), f.x), mix(coHash(i + vec3(0,1,0)), coHash(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(coHash(i + vec3(0,0,1)), coHash(i + vec3(1,0,1)), f.x), mix(coHash(i + vec3(0,1,1)), coHash(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
-vec3 coBump(vec3 pos, vec3 n, float h) {
-  vec3 dpx = dFdx(pos), dpy = dFdy(pos);
-  float dhx = dFdx(h), dhy = dFdy(h);
-  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
-  float det = dot(dpx, r1);
-  vec3 g = sign(det) * (dhx * r1 + dhy * r2);
-  return normalize(abs(det) * n - g);
-}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-float coTone = coNoise(vCoPos * ${(9 * scale).toFixed(2)}) * 0.6 + coNoise(vCoPos * ${(60 * scale).toFixed(2)}) * 0.4;
-diffuseColor.rgb *= ${(1 - tone).toFixed(3)} + ${(tone * 2).toFixed(3)} * coTone;`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-float coH = (coNoise(vCoPos * ${(7 * scale).toFixed(2)}) + 0.5 * coNoise(vCoPos * ${(15 * scale).toFixed(2)})) * ${lumps.toFixed(5)}
-          + coNoise(vCoPos * ${(240 * scale).toFixed(2)}) * ${grit.toFixed(5)};
-normal = coBump(-vViewPosition, normal, coH);`);
-  };
-  material.customProgramCacheKey = () => 'clay' + tone + lumps + grit + scale;
-  material.needsUpdate = true;
-}
 
 async function start() {
   let renderer;
@@ -86,33 +47,7 @@ async function start() {
   light(0xffffff, 2.4, [4.0, 1.5, -3.0]);   // rim right
   light(0xffffff, 0.8, [0.0, 6.0, 0.5]);    // top
 
-  const gltf = await new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO)).loadAsync(MODEL);
-  const model = gltf.scene;
-  let flame = null, flameCore = null;
-  // Everything is matte clay: fully rough, almost no specular, so light rolls off softly with no hot spots.
-  const COLORS = { ink: '#2b2727', felt: '#2f4699', cuff: '#cf5530', eye: '#e2ddd3', teeth: '#dcd6cb',
-                   pupil: '#0e0d0d', rope: '#ddd6c9', rope_dark: '#161414', lid: '#2b2727' };
-  const made = {};
-  const clayMat = (name) => made[name] || (made[name] = (() => {
-    // black clay still shows its form: a dark grey body and a faint grazing rim, never a highlight
-    const c = new THREE.MeshPhysicalMaterial({ name, color: COLORS[name], roughness: 1.0, metalness: 0,
-      specularIntensity: name === 'ink' || name === 'lid' ? 0.22 : 0.08 });
-    addClay(c, name === 'rope' || name === 'rope_dark' ? { tone: 0.06, scale: 2.5 } : name === 'ink' ? { tone: 0.05 } : {});
-    return c;
-  })());
-  model.traverse((o) => {
-    if (!o.isMesh) return;
-    const m = o.material;
-    if (o.name.startsWith('flame_core')) flameCore = o;
-    else if (o.name.startsWith('flame')) flame = o;
-    if (COLORS[m.name]) o.material = clayMat(m.name);
-    if (m.name === 'flame') {
-      const f = new THREE.MeshPhysicalMaterial({ name: 'flame', color: '#d4542c', emissive: '#c43a10', emissiveIntensity: 0.18,
-        roughness: 1.0, specularIntensity: 0.08 });
-      addClay(f, { tone: 0.03 });
-      o.material = f;
-    }
-  });
+  const { model, flame, flameCore } = await loadMascot();
 
   // centre the figure (head + fuse) and size it
   const box = new THREE.Box3().setFromObject(model);

@@ -17,7 +17,7 @@
 
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/yvq5ilh.css">
-  <link rel="stylesheet" href="assets/css/style.css?v=4">
+  <link rel="stylesheet" href="assets/css/style.css?v=5">
 
   <script type="importmap">
     { "imports": {
@@ -136,8 +136,18 @@
 
     <section id="oyun" class="panel game" aria-label="Kaykay oyunu">
       <div class="game__hud"><span class="game__score">0</span><span class="game__best-wrap">en iyi <span class="game__best">0</span></span></div>
-      <canvas class="game__canvas" aria-label="Kaykay oyunu: zıplamak için boşluk tuşuna bas ya da dokun"></canvas>
-      <p class="game__hint">Boşluk / dokun</p>
+      <div class="game__stage">
+        <canvas class="game__canvas" tabindex="-1" aria-label="3D kaykay parkı: oklar ya da WASD ile sür, boşluk ile ollie"></canvas>
+        <p class="game__msg" aria-live="polite"></p>
+        <div class="game__pad" lang="en" hidden>
+          <button type="button" data-act="left" aria-label="Sola">◀</button>
+          <button type="button" data-act="right" aria-label="Sağa">▶</button>
+          <button type="button" data-act="flip">Flip</button>
+          <button type="button" data-act="ollie">Ollie</button>
+        </div>
+        <p class="game__combo" lang="en"></p>
+      </div>
+      <p class="game__hint"></p>
     </section>
 
     <section id="iletisim" class="panel contact" aria-label="İletişim">
@@ -164,7 +174,7 @@
   </main>
 
   <script src="assets/js/main.js?v=2" defer></script>
-  <script src="assets/js/game.js?v=2" defer></script>
-  <script type="module" src="assets/js/hero3d.js?v=11"></script>
+  <script type="module" src="assets/js/hero3d.js?v=12"></script>
+  <script type="module" src="assets/js/skate3d.js?v=1"></script>
 </body>
 </html>
