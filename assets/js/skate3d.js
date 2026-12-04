@@ -5,10 +5,11 @@
 // Rendered at a low resolution with simple materials, so it looks like an old console and stays light.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildPark, A } from './skate/park.js?v=2';
-import { buildRider } from './skate/rider.js?v=1';
+import { buildPark, A } from './skate/park.js?v=3';
+import { buildRider } from './skate/rider.js?v=2';
 import { buildSky } from './skate/sky.js?v=1';
 import * as art from './skate/art.js?v=2';
+import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
 
 const panel = document.getElementById('oyun');
 const canvas = panel?.querySelector('.game__canvas');
@@ -101,6 +102,16 @@ async function init() {
     return c;
   })();
   const rider = await buildRider(deckArt);
+  // the shop: wallet, owned items, what the skater wears
+  const store = loadStore();
+  const decks = await deckArts().catch(() => ({}));
+  const itemById = Object.fromEntries(CATALOG.map((i) => [i.id, i]));
+  function applyLook() {
+    const h = itemById[store.wear.hat], f = itemById[store.wear.fit];
+    rider.setLook({ felt: h?.felt, cuff: h?.cuff, cloth: f?.cloth, deck: decks[store.wear.deck] || null });
+  }
+  applyLook();
+  const fx = buildFx(scene);
   const rig = new THREE.Group(), lean = new THREE.Group();
   rig.add(lean); lean.add(rider.root);
   scene.add(rig);
@@ -293,6 +304,8 @@ async function init() {
     const sum = tricks.reduce((s, t) => s + t.pts, 0), pts = sum * tricks.length;
     score += pts;
     scoreEl.textContent = score;
+    earn(pts);
+    if (store.fx.has('fx-cash') && pts >= 800) fx.cash(p);
     if (special < 1) {
       special = Math.min(1, special + pts / 4000);
       if (special >= 1) say('Special', 0.9);
@@ -301,6 +314,7 @@ async function init() {
     tricks = []; used = new Map();
     renderCombo(); renderHud();
   }
+  function earn(pts) { store.wallet += pts; store.save(); }
   let msgTimer = 0;
   function say(text, hold = 0.9, lang = 'en') {
     msgEl.lang = lang;
@@ -328,7 +342,7 @@ async function init() {
   ];
   const KEYS = {
     left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-    jump: ['Space'], rescue: ['KeyR'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'],
+    jump: ['Space'], rescue: ['KeyR'], flip: ['KeyJ', 'KeyZ'], grab: ['KeyK', 'KeyX'], grind: ['KeyL', 'KeyC'], special: ['KeyQ', 'KeyE'], enter: ['KeyF'],
   };
   const gp = {};                                         // what the controller holds right now
   const held = (a) => touch[a] || gp[a] || KEYS[a].some((c) => keys.has(c));
@@ -689,7 +703,7 @@ async function init() {
       if (Math.hypot(p.x - l.x, p.z - l.z) < 1.3 && Math.abs(p.y + 1 - l.y) < 1.4) {
         l.got = true; l.s.visible = false;
         letterEls['CRASH'.indexOf(l.ch)]?.classList.add('is-got');
-        if (letters.every((x) => x.got)) { score += 2500; scoreEl.textContent = score; say('C-R-A-S-H +2500', 1.4); }
+        if (letters.every((x) => x.got)) { score += 2500; earn(2500); scoreEl.textContent = score; say('C-R-A-S-H +2500', 1.4); }
         else say(l.ch, 0.6);
       }
     }
@@ -748,6 +762,8 @@ async function init() {
 
   // ---------- input ----------
   function press(a) {
+    if (state === 'shop') { storeNav(a); return; }
+    if (a === 'enter') { if (nearShop()) openStore(); return; }
     if (a === 'rescue') { rescue(); return; }
     if (state === 'idle' || state === 'over') { if (a === 'jump') start(); return; }
     if (state !== 'run') return;
@@ -781,8 +797,9 @@ async function init() {
   addEventListener('keydown', (e) => {
     if (!active) return;
     const a = Object.keys(KEYS).find((k) => KEYS[k].includes(e.code));
+    if (state === 'shop' && e.code === 'Escape') { e.preventDefault(); closeStore(); return; }
     if (!a) return;
-    if (state === 'run' || a === 'jump') e.preventDefault();
+    if (state === 'run' || state === 'shop' || a === 'jump') e.preventDefault();
     keys.add(e.code);
     if (!e.repeat) press(a);
   });
@@ -858,6 +875,10 @@ async function init() {
     ringMat.opacity = 0.35 + Math.sin(t * 4) * 0.15;
   }
   function updateCamera(dt) {
+    if (state === 'shop') {                          // in front of the shop: the skater and the window
+      camera.position.copy(SHOP_CAM); camera.lookAt(SHOP_LOOK);
+      return;
+    }
     const follow = mode === 'air' ? 1.4 : 3.2;
     camYaw += wrap(heading - camYaw) * (1 - Math.exp(-dt * follow));
     camY += (p.y - camY) * (1 - Math.exp(-dt * (mode === 'air' ? 3 : 2.4)));
@@ -893,7 +914,7 @@ async function init() {
 
   // ---------- controller (standard mapping: PlayStation / Xbox / Switch Pro) ----------
   // ✕/A ollie, ▢/X flip, ◯/B grab, △/Y grind, R2/L2 special, Options/Start starts; stick or d-pad steers
-  const PAD_BTN = { jump: [0], grab: [1], flip: [2], grind: [3], special: [6, 7], rescue: [8] };
+  const PAD_BTN = { jump: [0], grab: [1], flip: [2], grind: [3], special: [6, 7], rescue: [8], enter: [4, 5] };
   const padWas = {};
   function pollPad() {
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
@@ -923,7 +944,8 @@ async function init() {
     padWas.start = startBtn;
   }
 
-  let last = performance.now(), acc = 0, raf = 0, clock = 0;
+  let last = performance.now(), acc = 0, raf = 0, clock = 0, wasNear = false;
+  const fxAt = new THREE.Vector3(), fxDir = new THREE.Vector3();
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
@@ -939,7 +961,14 @@ async function init() {
     updateRig(dt, clock);
     updateCamera(dt);
     sky?.update(dt, camera);
-    if (park.blade) park.blade.userData.hang.rotation.x = Math.sin(clock * 1.3) * 0.05;
+    park.shop?.spin(dt);
+    if (state === 'run' && active) {
+      if (store.fx.has('fx-sparks') && mode === 'grind') { const [fx0, fz0] = fwd(heading); fxDir.set(fx0, 0, fz0); fxAt.set(p.x, p.y + 0.04, p.z); fx.spark(fxAt, fxDir); }
+      if (store.fx.has('fx-trail') && (mode === 'ground' || mode === 'manual') && speed > 4) { fxAt.set(p.x, p.y + 0.08, p.z); fx.trail(fxAt, dt); }
+    }
+    fx.update(dt);
+    const near = nearShop();
+    if (near !== wasNear) { wasNear = near; enterBtn.hidden = !near; if (near) enterBtn.querySelector('b').textContent = store.wallet.toLocaleString('tr-TR'); }
     renderer.render(scene, camera);
     raf = visible ? requestAnimationFrame(frame) : 0;
   }
@@ -969,6 +998,7 @@ async function init() {
   modeBtns.forEach((btn) => btn.addEventListener('click', () => {
     const want = btn.dataset.mode === 'easy';
     if (want === easy) return;
+    if (state === 'shop') closeStore();
     easy = want;
     localStorage.setItem('co-skate3d-mode', easy ? 'easy' : 'pro');
     markMode(); showPadHint();
@@ -976,6 +1006,88 @@ async function init() {
     btn.blur();
   }));
   panel.querySelector('.game__rescue')?.addEventListener('click', (e) => { rescue(); e.currentTarget.blur(); canvas.focus({ preventScroll: true }); });
+
+  // ---------- TABAK//TRAFİK: ride up to the screen, go in, spend points ----------
+  const enterBtn = $('.game__enter'), storeEl = $('.game__store'), walletEl = $('.game__wallet b'), itemsEl = $('.game__items');
+  const tabs = [...panel.querySelectorAll('.game__tabs button')];
+  const door = park.shop?.door || { x: -A, z0: -5, z1: 4 };
+  const doorZ = (door.z0 + door.z1) / 2;
+  const SHOP_CAM = new THREE.Vector3(-A + 4.6, 1.9, doorZ - 3.4), SHOP_LOOK = new THREE.Vector3(-A - 1.4, 1.5, doorZ + 0.9);
+  let storeCat = 'hat', before = 'run';
+  const swatches = new Map();
+  function nearShop() { return state === 'run' && mode === 'ground' && p.x < -A + 4.5 && p.z > door.z0 - 0.5 && p.z < door.z1 + 0.5; }
+  function openStore() {
+    before = state; state = 'shop';
+    keys.clear(); charge = -1; speed = 0; pushing = false; vel.set(0, 0, 0);
+    if (tricks.length) { tricks = []; used = new Map(); renderCombo(); }
+    p.set(-A + 1.5, H(-A + 1.5, doorZ + 1.2), doorZ + 1.2);
+    heading = Math.atan2(SHOP_CAM.x - p.x, SHOP_CAM.z - p.z); offset = 0;
+    msgEl.classList.remove('is-on');
+    enterBtn.hidden = true; wasNear = false;
+    panel.classList.add('is-store'); storeEl.hidden = false;
+    renderStore();
+    storeEl.querySelector('.game__item')?.focus({ preventScroll: true });
+  }
+  function closeStore() {
+    storeEl.hidden = true; panel.classList.remove('is-store');
+    state = before === 'run' ? 'run' : before;
+    heading = Math.PI / 2; camYaw = heading; mode = 'ground'; stuckT = 0; stuckAt.copy(p);
+    canvas.focus({ preventScroll: true });
+  }
+  function renderStore(focusId) {
+    walletEl.textContent = store.wallet.toLocaleString('tr-TR');
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.cat === storeCat)));
+    itemsEl.textContent = '';
+    for (const it of CATALOG.filter((i) => i.cat === storeCat)) {
+      const own = store.owned.has(it.id), on = it.cat === 'fx' ? store.fx.has(it.id) : store.wear[it.cat] === it.id;
+      if (!swatches.has(it.id)) swatches.set(it.id, swatch(it, decks).toDataURL());
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'game__item'; b.dataset.id = it.id;
+      b.classList.toggle('is-on', own && on);
+      b.classList.toggle('is-locked', !own && store.wallet < it.price);
+      const im = document.createElement('img'); im.src = swatches.get(it.id); im.alt = ''; im.width = 48; im.height = 48;
+      const nm = document.createElement('span'); nm.className = 'game__item-name'; nm.textContent = it.name;
+      const st = document.createElement('span'); st.className = 'game__item-state';
+      st.textContent = !own ? `${it.price.toLocaleString('tr-TR')} puan` : it.cat === 'fx' ? (on ? 'Açık' : 'Kapalı') : on ? 'Giyili' : 'Giy';
+      b.append(im, nm, st);
+      b.addEventListener('click', () => choose(it));
+      li.append(b); itemsEl.append(li);
+    }
+    if (focusId) itemsEl.querySelector(`[data-id="${focusId}"]`)?.focus({ preventScroll: true });
+  }
+  function choose(it) {
+    if (!store.owned.has(it.id)) {
+      if (store.wallet < it.price) { storeMsg(`${(it.price - store.wallet).toLocaleString('tr-TR')} puan daha lazım`); return; }
+      store.wallet -= it.price; store.owned.add(it.id);
+      if (it.cat === 'fx') store.fx.add(it.id); else store.wear[it.cat] = it.id;
+      storeMsg(`${it.name} senin`);
+    } else if (it.cat === 'fx') {
+      if (store.fx.has(it.id)) store.fx.delete(it.id); else store.fx.add(it.id);
+    } else store.wear[it.cat] = it.id;
+    store.save(); applyLook(); renderStore(it.id);
+  }
+  const storeNote = $('.game__store-note');
+  let noteTimer = 0;
+  function storeMsg(t) { storeNote.textContent = t; clearTimeout(noteTimer); noteTimer = setTimeout(() => { storeNote.textContent = ''; }, 1800); }
+  function storeNav(a) {
+    const list = [...storeEl.querySelectorAll('button, a')];
+    const i = list.indexOf(document.activeElement);
+    if (a === 'grab' || a === 'enter') { closeStore(); return; }
+    if (a === 'jump') { if (i >= 0) list[i].click(); else list[0]?.focus(); return; }
+    if (a === 'special') {                               // shoulder triggers flip through the tabs
+      const k = CATS.findIndex(([c]) => c === storeCat);
+      storeCat = CATS[(k + 1) % CATS.length][0]; renderStore(); storeEl.querySelector('.game__item')?.focus({ preventScroll: true });
+      return;
+    }
+    const step = a === 'left' || a === 'up' ? -1 : a === 'right' || a === 'down' ? 1 : 0;
+    if (step) list[(Math.max(0, i) + step + list.length) % list.length]?.focus({ preventScroll: true });
+  }
+  tabs.forEach((t) => t.addEventListener('click', () => { storeCat = t.dataset.cat; renderStore(); }));
+  enterBtn.addEventListener('click', () => { if (nearShop()) openStore(); });
+  $('.game__leave').addEventListener('click', closeStore);
+  if (hasPad()) enterBtn.querySelector('kbd').textContent = 'LB';
+  else if (coarse) enterBtn.querySelector('kbd').hidden = true;
 
   reset();
   resize();

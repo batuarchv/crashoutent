@@ -17,7 +17,7 @@
 
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/yvq5ilh.css">
-  <link rel="stylesheet" href="assets/css/style.css?v=7">
+  <link rel="stylesheet" href="assets/css/style.css?v=8">
 
   <script type="importmap">
     { "imports": {
@@ -57,6 +57,7 @@
       <a href="#release">Release</a>
       <a href="#nights">Nights</a>
       <a href="#oyun">Oyun</a>
+      <a href="magaza.html">Mağaza</a>
       <a href="#iletisim">İletişim</a>
       <a class="nav__cta" href="#bulten">Bülten</a>
     </nav>
@@ -151,6 +152,25 @@
             </div>
             <button type="button" class="game__rescue" title="Takıldıysan en yakın güvenli noktaya dön (R)">↺ Kurtar</button>
           </div>
+          <button type="button" class="game__enter" hidden>İçeri gir <kbd>F</kbd><small><b>0</b> puan</small></button>
+          <div class="game__store" role="dialog" aria-label="Tabak//Trafik dükkanı" hidden>
+            <div class="game__store-head">
+              <h3>TABAK//TRAFİK</h3>
+              <p class="game__wallet">Cüzdan <b>0</b> puan</p>
+            </div>
+            <div class="game__tabs" role="tablist">
+              <button type="button" role="tab" data-cat="hat" aria-selected="true">Ushanka</button>
+              <button type="button" role="tab" data-cat="fit" aria-selected="false">Kıyafet</button>
+              <button type="button" role="tab" data-cat="deck" aria-selected="false">Kaykay</button>
+              <button type="button" role="tab" data-cat="fx" aria-selected="false">Efekt</button>
+            </div>
+            <ul class="game__items"></ul>
+            <p class="game__store-note" aria-live="polite"></p>
+            <div class="game__store-foot">
+              <a class="game__realshop" href="magaza.html" target="_blank" rel="noopener">Mağazayı aç ↗</a>
+              <button type="button" class="game__leave">Çık</button>
+            </div>
+          </div>
           <p class="game__msg" aria-live="polite"></p>
           <div class="game__pad" lang="en" hidden>
             <button type="button" data-act="left" aria-label="Sola">◀</button>
@@ -191,6 +211,6 @@
 
   <script src="assets/js/main.js?v=2" defer></script>
   <script type="module" src="assets/js/hero3d.js?v=12"></script>
-  <script type="module" src="assets/js/skate3d.js?v=5"></script>
+  <script type="module" src="assets/js/skate3d.js?v=6"></script>
 </body>
 </html>

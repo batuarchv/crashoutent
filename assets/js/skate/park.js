@@ -4,6 +4,7 @@
 // width, so the game can ask the height of the park at any point (H) without a physics engine.
 import * as THREE from 'three';
 import * as art from './art.js?v=2';
+import { buildShopfront } from './shopfront.js?v=1';
 
 export const A = 26;                       // arena half size (m)
 const IMG = 'assets/img/';
@@ -11,8 +12,8 @@ const IMG = 'assets/img/';
 export async function buildPark(scene, { anisotropy = 1 } = {}) {
   const FONT = '"owners-xwide", "Arial Black", sans-serif';
   await Promise.race([document.fonts.load('800 40px owners-xwide').catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
-  const [ttSign, logo, sulga, se7en, ...tips] = await Promise.all([
-    art.loadImg(IMG + 'tabak-trafik-sign.png'), art.loadImg(IMG + 'co-logo.svg'), art.loadImg(IMG + 'sulga.png'), art.loadImg(IMG + 'se7en.svg'),
+  const [cover, ttSign, logo, sulga, se7en, ...tips] = await Promise.all([
+    art.loadImg(IMG + 'shop/crashout-cover.jpg'), art.loadImg(IMG + 'tabak-trafik-sign.png'), art.loadImg(IMG + 'co-logo.svg'), art.loadImg(IMG + 'sulga.png'), art.loadImg(IMG + 'se7en.svg'),
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => art.loadImg(`${IMG}maskot/tip0${i}.png`)),
   ]);
 
@@ -213,84 +214,10 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     scene.add(b);
   }
 
-  // TABAK//TRAFİK — the shop in the west wall. Like the heist film: a red front, a roller shutter,
-  // the lit roundel on the facade and the same roundel hanging out over the street as a blade sign.
-  const shop = new THREE.Group();
-  shop.position.set(-W0, 0, 0);
-  const lightbox = (w) => new THREE.MeshBasicMaterial({ map: art.tex(ttSignCanvas(), { wrap: false, nearest: false }), transparent: true, alphaTest: 0.4, side: THREE.FrontSide, fog: false, toneMapped: false });
-  function ttSignCanvas() {
-    const [c, x] = art.blank(256, 256);
-    if (ttSign) x.drawImage(ttSign, 0, 0, 256, 256);
-    return c;
-  }
-  const signMat = lightbox();
-  let blade = null;
-  {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(6, 5.2, 15), lam({ color: '#1a1817' }));
-    body.position.set(-3, 2.6, 0);
-    // red painted front with its own tags on it
-    const front = art.blank(15 * 40, 5.2 * 40);
-    {
-      const [c, x] = front;
-      x.drawImage(art.blocks({ seed: 12, base: [112, 30, 22] }), 0, 0, c.width, c.height);
-      x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(0, 0, c.width, c.height);
-      x.fillStyle = '#141212'; x.fillRect(0, c.height - 14, c.width, 14);                 // kick plate
-      const r = art.rng(31);
-      for (let i = 0; i < 9; i++) art.tag(x, 40 + r() * (c.width - 80), 120 + r() * 70, 18 + r() * 14, { colour: r() < 0.7 ? '#0c0b0b' : '#f1ece4', seed: 40 + i });
-      for (let i = 0; i < 6; i++) art.sticker(x, 430 + r() * 140, 90 + r() * 60, 26 + r() * 14, 14 + r() * 8, { text: ['CRASH//OUT', 'SE7EN', 'TT', '34', 'CO'][i % 5], bg: ['#f1ece4', '#cc3300', '#004fff', '#0c0b0b', '#f1ece4'][i % 5], fg: i % 5 === 3 ? '#f1ece4' : '#0c0b0b', seed: 60 + i });
-    }
-    const facade = new THREE.Mesh(new THREE.PlaneGeometry(15, 5.2), lam({ map: art.tex(front[0], { wrap: false }) }));
-    facade.position.set(0.02, 2.6, 0); facade.rotation.y = Math.PI / 2;
-    // storefront window (lit) and a half-down roller shutter over it
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.4), new THREE.MeshBasicMaterial({ map: art.tex(art.shopWindow([tips[6], tips[2]], FONT), { wrap: false }) }));
-    win.position.set(0.05, 1.5, -2.6); win.rotation.y = Math.PI / 2;
-    const shutterC = art.blank(256, 64);
-    {
-      const [c, x] = shutterC;
-      for (let y = 0; y < 64; y += 4) { x.fillStyle = y % 8 ? '#8d8984' : '#6f6b67'; x.fillRect(0, y, 256, 4); }
-      art.throwUp(x, 'TT', 70, 34, 30, { fill: '#cc3300', seed: 3 });
-      art.tag(x, 180, 36, 22, { seed: 77 });
-      art.tag(x, 130, 20, 12, { colour: '#cc3300', seed: 78 });
-    }
-    const shutter = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.0), lam({ map: art.tex(shutterC[0], { wrap: false }) }));
-    shutter.position.set(0.07, 2.25, -2.6); shutter.rotation.y = Math.PI / 2;
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.35, 6.8), M.post);
-    box.position.set(0.15, 2.9, -2.6);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.6, 6.7), M.post);
-    frame.position.set(0.0, 1.5, -2.6);
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.5), lam({ color: '#0c0b0b', emissive: '#4a200c' }));
-    door.position.set(0.05, 1.25, 3.6); door.rotation.y = Math.PI / 2;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 2.2), M.ledge);
-    step.position.set(0.45, 0.06, 3.6);
-    // the lit roundel on the facade
-    const roundel = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), signMat);
-    roundel.position.set(0.09, 4.05, -2.6); roundel.rotation.y = Math.PI / 2;
-    // the blade sign: an arm out of the wall, the roundel hanging under it, readable from both sides
-    blade = new THREE.Group();
-    blade.position.set(0, 4.4, 6.2);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 0.08), M.post); arm.position.set(1.15, 0, 0);
-    const brace = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.05), M.post); brace.position.set(0.7, -0.5, 0); brace.rotation.z = 0.62;
-    const hang = new THREE.Group(); hang.position.set(1.45, -0.05, 0);
-    const chainA = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.03), M.metal); chainA.position.set(-0.5, -0.15, 0);
-    const chainB = chainA.clone(); chainB.position.x = 0.5;
-    const faceA = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), signMat); faceA.position.set(0, -1.1, 0.03);
-    const faceB = faceA.clone(); faceB.rotation.y = Math.PI; faceB.position.z = -0.03;
-    const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.05, 20), lam({ color: '#e9e4dc', emissive: '#3a3632' }));
-    edge.rotation.x = Math.PI / 2; edge.position.y = -1.1;
-    hang.add(chainA, chainB, edge, faceA, faceB);
-    blade.add(arm, brace, hang);
-    blade.userData.hang = hang;
-    const glowS = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.tex(art.glow('255,80,60'), { wrap: false, nearest: false }), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.6 }));
-    glowS.scale.setScalar(4.2); glowS.position.set(1.45, -1.15, 0);
-    blade.add(glowS);
-    const awn = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.1, 7.2), M.coping);
-    awn.position.set(0.55, 3.15, -2.6); awn.rotation.z = -0.25;
-    shop.add(body, facade, win, shutter, box, frame, door, step, roundel, blade, awn);
-  }
-  scene.add(shop);
-  const shopLight = new THREE.PointLight(0xff6a4a, 16, 16, 1.4);
-  shopLight.position.set(-A + 2.2, 3.4, 2);
-  scene.add(shopLight);
+  // TABAK//TRAFİK — the record shop in the west wall (see shopfront.js)
+  const front = buildShopfront({ W0, M, lam, imgs: { cover, ttSign, logo, sulga, se7en, tips } });
+  scene.add(front.shop, ...front.lights);
+  const shopLight = front.lights[1];
 
   // ---------- graffiti: every wall gets one layered paint skin, like a real spot ----------
   // buffed patches, pieces from the roster and the logo, throw-ups, hand-style tags over everything,
@@ -449,5 +376,5 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   // a blob shadow material, shared
   const blobMat = new THREE.MeshBasicMaterial({ map: art.tex(art.blob(), { wrap: false, nearest: false }), transparent: true, depthWrite: false });
 
-  return { H, hit, els, rails, letters, blobMat, shopLight, qn, blade, faceTex: art.tex(art.bombFace(), { wrap: true }) };
+  return { H, hit, els, rails, letters, blobMat, shopLight, qn, blade: null, shop: front, faceTex: art.tex(art.bombFace(), { wrap: true }) };
 }

@@ -3,7 +3,7 @@
 // round shoes). Every limb is a two-bone chain solved by IK each frame, so the feet stay on the
 // board and the hands can reach it for grabs. The game drives it with a small pose description.
 import * as THREE from 'three';
-import { loadMascot } from '../mascot.js?v=2';
+import { loadMascot, addClay } from '../mascot.js?v=2';
 
 const TAU = Math.PI * 2;
 const ease = (t) => t * t * (3 - 2 * t);
@@ -31,7 +31,11 @@ export async function buildRider(deckArt) {
   model.scale.setScalar(k);
 
   const root = new THREE.Group();
-  const cloth = ink;                                           // the body is the same black clay as the head
+  // the body is black clay like the head, in its own material so the shop can dye the clothes
+  const cloth = new THREE.MeshPhysicalMaterial({ name: 'cloth', color: ink.color.clone(), roughness: 1.0, metalness: 0, specularIntensity: 0.22 });
+  addClay(cloth, { tone: 0.05 });
+  const hat = {};
+  model.traverse((o) => { if (o.isMesh && (o.material.name === 'felt' || o.material.name === 'cuff')) hat[o.material.name] = o.material; });
   const capsule = (r, len) => new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), cloth);
 
   // ---------- body ----------
@@ -89,6 +93,7 @@ export async function buildRider(deckArt) {
   root.add(shoes.l, shoes.r);
 
   // ---------- board ----------
+  let under = null;
   const boardPos = new THREE.Group();                         // follows the pose (lift, pivot)
   const board = new THREE.Group();                            // flips spin this
   boardPos.add(board);
@@ -111,7 +116,7 @@ export async function buildRider(deckArt) {
     // grip on top, the Crash Out graphic underneath
     const grip = new THREE.MeshLambertMaterial({ color: '#1b1a1a' });
     const gt = new THREE.CanvasTexture(deckArt); gt.colorSpace = THREE.SRGBColorSpace; gt.magFilter = THREE.NearestFilter;
-    const under = new THREE.MeshLambertMaterial({ map: gt });
+    under = new THREE.MeshLambertMaterial({ map: gt });
     // ExtrudeGeometry UVs on the caps are the shape coordinates; map them onto the deck graphic
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / w + 0.5, uv.getY(i) / l + 0.5);
@@ -329,5 +334,12 @@ export async function buildRider(deckArt) {
     }
   }
 
-  return { root, board, boardPos, update, flame, head };
+  // shop items: ushanka colours, clothes colour, deck graphic
+  function setLook({ felt, cuff, cloth: cc, deck } = {}) {
+    if (felt && hat.felt) hat.felt.color.set(felt);
+    if (cuff && hat.cuff) hat.cuff.color.set(cuff);
+    if (cc) cloth.color.set(cc);
+    if (deck) { under.map.image = deck; under.map.needsUpdate = true; }
+  }
+  return { root, board, boardPos, update, flame, head, setLook };
 }
