@@ -3,6 +3,7 @@
 // Matte surfaces with a very fine grain, rim light to separate the black body from the background.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -14,7 +15,8 @@ const section = document.querySelector('.hero');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 window.__co3d = true;
 
-const MODEL = 'assets/models/crashout_mascot.glb';
+const MODEL = 'assets/models/crashout_mascot.glb?v=7';   // Draco-compressed
+const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 // rest pose: three-quarter view like the branding render
 const REST_Y = -0.42, REST_X = 0.06;
 
@@ -72,7 +74,7 @@ async function start() {
   light(0xffffff, 2.4, [4.0, 1.5, -3.0]);   // rim right
   light(0xffffff, 0.8, [0.0, 6.0, 0.5]);    // top
 
-  const gltf = await new GLTFLoader().loadAsync(MODEL);
+  const gltf = await new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO)).loadAsync(MODEL);
   const model = gltf.scene;
   let flame = null, flameCore = null;
   model.traverse((o) => {
@@ -82,9 +84,11 @@ async function start() {
     else if (o.name.startsWith('flame')) flame = o;
     if (m.name === 'ink') { m.roughness = 0.78; addGrain(m, 0.05, 260); }
     if (m.name === 'felt') {
-      m.color.set('#b3241a'); m.roughness = 0.95;
-      if ('sheen' in m) { m.sheen = 0.35; m.sheenRoughness = 0.7; m.sheenColor.set('#e0503a'); }
-      addGrain(m, 0.07, 340);
+      // knitted wool: fully rough, with a strong soft sheen at grazing angles (velvet/fabric response)
+      const knit = new THREE.MeshPhysicalMaterial({ name: 'felt', color: '#ad2016', roughness: 1.0, metalness: 0,
+        sheen: 0.8, sheenRoughness: 0.8, sheenColor: new THREE.Color('#e8442c'), specularIntensity: 0.15 });
+      addGrain(knit, 0.1, 340);
+      o.material = knit;
     }
     if (m.name === 'flame') { m.color.set('#e2380a'); m.emissive.set('#ff3a00'); m.emissiveIntensity = 0.75; }
     if (m.name === 'flame_core') { m.color.set('#ffc23a'); m.emissive.set('#ffb21f'); m.emissiveIntensity = 1.3; }
