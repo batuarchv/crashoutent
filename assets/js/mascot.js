@@ -45,7 +45,22 @@ normal = coBump(-vViewPosition, normal, coH);`);
 // The bomb head in its ushanka (or the whole standing figure), every part re-skinned as matte clay.
 export const RIDER = 'assets/models/crashout_rider.glb?v=1';    // the standing figure (tools/mascot/build_rider.py)
 
-export async function loadMascot(url = MODEL) {
+// studio: the hero's finish, a premium designer-toy look instead of plain matte clay. The bomb is
+// soft-touch vinyl under a satin clearcoat, the beanie is felt with a velvet sheen that lights up at
+// the edges, the eyes and teeth are glazed enamel, and the flame glows. The game keeps plain clay.
+const STUDIO = {
+  ink:       { roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.22, specularIntensity: 0.6 },
+  lid:       { roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.22, specularIntensity: 0.6 },
+  felt:      { roughness: 0.92, sheen: 1, sheenRoughness: 0.45, sheenColor: '#7f97ff', specularIntensity: 0.15 },
+  cuff:      { roughness: 0.92, sheen: 1, sheenRoughness: 0.45, sheenColor: '#ffb08a', specularIntensity: 0.15 },
+  eye:       { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, specularIntensity: 0.5 },
+  teeth:     { roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.1, specularIntensity: 0.5 },
+  pupil:     { roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 1 },
+  rope:      { roughness: 0.85, sheen: 0.6, sheenRoughness: 0.6, sheenColor: '#ffffff', specularIntensity: 0.1 },
+  rope_dark: { roughness: 0.85, specularIntensity: 0.1 },
+};
+
+export async function loadMascot(url = MODEL, { studio = false } = {}) {
   const gltf = await new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO)).loadAsync(url);
   const model = gltf.scene;
   let flame = null, flameCore = null;
@@ -57,7 +72,15 @@ export async function loadMascot(url = MODEL) {
     // black clay still shows its form: a dark grey body and a faint grazing rim, never a highlight
     const c = new THREE.MeshPhysicalMaterial({ name, color: COLORS[name], roughness: 1.0, metalness: 0,
       specularIntensity: name === 'ink' || name === 'lid' ? 0.22 : 0.08 });
-    addClay(c, name === 'rope' || name === 'rope_dark' ? { tone: 0.06, scale: 2.5 } : name === 'ink' ? { tone: 0.05 } : {});
+    if (studio && STUDIO[name]) {
+      const { sheenColor, ...rest } = STUDIO[name];
+      c.setValues(rest);
+      if (sheenColor) c.sheenColor = new THREE.Color(sheenColor);
+    }
+    // studio keeps only a whisper of the clay grain on the glossy parts, so reflections stay clean
+    const glossy = studio && (name === 'ink' || name === 'lid' || name === 'eye' || name === 'teeth' || name === 'pupil');
+    const opts = name === 'rope' || name === 'rope_dark' ? { tone: 0.06, scale: 2.5 } : name === 'ink' ? { tone: 0.05 } : {};
+    addClay(c, glossy ? { ...opts, lumps: 0.0012, grit: 0.00008 } : opts);
     return c;
   })());
   model.traverse((o) => {
@@ -67,8 +90,8 @@ export async function loadMascot(url = MODEL) {
     else if (o.name.startsWith('flame')) flame = o;
     if (COLORS[m.name]) o.material = clayMat(m.name);
     if (m.name === 'flame') {
-      const f = new THREE.MeshPhysicalMaterial({ name: 'flame', color: '#d4542c', emissive: '#c43a10', emissiveIntensity: 0.18,
-        roughness: 1.0, specularIntensity: 0.08 });
+      const f = new THREE.MeshPhysicalMaterial({ name: 'flame', color: '#d4542c', emissive: studio ? '#e8380a' : '#c43a10',
+        emissiveIntensity: studio ? 0.45 : 0.18, roughness: studio ? 0.6 : 1.0, specularIntensity: 0.08 });
       addClay(f, { tone: 0.03 });
       o.material = f;
     }
