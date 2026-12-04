@@ -5,12 +5,14 @@
 // Rendered at a low resolution with simple materials, so it looks like an old console and stays light.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildPark, A } from './skate/park.js?v=8';
+import { buildPark, A } from './skate/park.js?v=9';
 import { buildRider } from './skate/rider.js?v=3';
-import { buildSky } from './skate/sky.js?v=5';
+import { buildSky } from './skate/sky.js?v=6';
 import * as art from './skate/art.js?v=2';
 import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
-import { buildSfx } from './skate/sfx.js?v=2';
+import { buildSfx } from './skate/sfx.js?v=3';
+import { buildMinimap } from './skate/minimap.js?v=1';
+import { buildRain } from './skate/weather.js?v=1';
 import { loadMissions, MISSIONS } from './skate/missions.js?v=4';
 import { buildBoard } from './skate/board.js?v=3';
 
@@ -167,6 +169,9 @@ async function init() {
   const { H, hit, blocked, ceil, inside, rails, letters, blobMat } = park;
   const world = park.world;
   const sky = await buildSky(scene, { city: park.city }).catch((err) => { console.warn(err); return null; });
+  const rain = buildRain(scene);
+  let wetNow = 0;                                        // 0 dry .. 1 soaked: less grip, a darker shinier street
+  const groundCol = park.M.ground.color.clone(), wetCol = new THREE.Color('#5d6a80');
 
   // ---------- the skater ----------
   const deckArt = (() => {
@@ -208,7 +213,7 @@ async function init() {
   const sparkTex = art.tex(art.glow('255,170,80'), { wrap: false, nearest: false });
   const ringMat = new THREE.MeshBasicMaterial({ color: '#cc3300', transparent: true, opacity: 0.5, depthWrite: false });
   const ringGeo = new THREE.RingGeometry(0.82, 0.92, 24).rotateX(-Math.PI / 2);
-  const STATIC = [[4, -1], [-8, 2], [11, 6], [-16, 16], [18, -8], [-6, -18], [8, 22], [-20, -4], [40, -6], [52, 4], [36, -22, 3.4], [48, 5, -4.5], [39, 11, -4.5], [51, 30, -6.2], [6, -50], [30, -48], [-12, -58], [46, -60], [-2, -38], [35, -11.4, -4.5]];
+  const STATIC = [[4, -1], [-8, 2], [11, 6], [-16, 16], [18, -8], [-6, -18], [8, 22], [-20, -4], [40, -6], [52, 4], [36, -22, 3.4], [48, 5, -4.5], [39, 11, -4.5], [51, 30, -6.2], [13, -45], [30, -48], [-12, -58], [46, -60], [-2, -38], [35, -11.4, -4.5]];
   const LANES = [[-14, -13, 14, -13, 3.2], [20, -20, 20, 20, 3.8], [-8, 13, 8, 13, 3.4], [-23, -20, -23, 4, 3.2], [30, -9, 57, -9, 3.6], [33, 7, 58, 7, 3.0, -4.5], [31, -16, 44, -16, 3.0, 3.4], [-20, -62, 10, -62, 3.2], [36, -32, 36, -60, 3.4]];
   let bombs = [];
   function makeBomb(x, z, lane = null, lvl = 0) {
@@ -521,12 +526,12 @@ async function init() {
   function stepGround(dt, manual = false) {
     const steer = manual ? steerIn() * 0.25 : steerIn();
     steerNow += (steer - steerNow) * Math.min(1, dt * 10);
-    heading += steerNow * TURN * dt * (manual ? 0.5 : 1);
+    heading += steerNow * TURN * dt * (manual ? 0.5 : 1) * (1 - 0.18 * wetNow);
     const wantPush = !manual && (held('up') || (coarse && speed < CRUISE)) && speed < MAX;
     pushing = wantPush && charge < 0;
     if (pushing) { speed = Math.min(MAX, speed + PUSH * dt); pushPhase += dt * 1.25; }
-    if (held('down') && !coarse && !manual) speed = Math.max(0, speed - 14 * dt);
-    speed = Math.max(0, speed - (manual ? 0.9 : 0.45) * dt);
+    if (held('down') && !coarse && !manual) speed = Math.max(0, speed - 14 * (1 - 0.5 * wetNow) * dt);
+    speed = Math.max(0, speed - (manual ? 0.9 : 0.45) * (1 - 0.55 * wetNow) * dt);
     // never inside a solid: if something put us below the surface, stand on it
     const y0 = p.y;
     const here = H(p.x, p.z, y0);
@@ -945,7 +950,7 @@ async function init() {
   }
 
   // ---------- rescue: back to the nearest open spot, away from bombs ----------
-  const SAFE = [[0, 21], [0, 14], [-8, 8], [8, 9], [14, 10], [-14, 0], [6, -12], [-8, -10], [16, -2], [-17, 21], [13, 22], [-4, 2], [-6, -20], [10, -20], [34, -4], [50, -6], [56, 10], [36, -20, 3.4], [42, -16, 3.4], [44, 6, -4.5], [56, 6, -4.5], [51, 25, -6.2], [44, -11, -4.5], [44, -20, -4.5], [22.75, -32], [0, -56], [40, -56], [-18, -40], [-4, -46]];
+  const SAFE = [[0, 21], [0, 14], [-8, 8], [8, 9], [14, 10], [-14, 0], [6, -12], [-8, -10], [16, -2], [-17, 21], [13, 22], [-4, 2], [-6, -20], [10, -20], [34, -4], [50, -6], [56, 10], [36, -20, 3.4], [42, -16, 3.4], [44, 6, -4.5], [56, 6, -4.5], [51, 25, -6.2], [44, -11, -4.5], [44, -20, -4.5], [22.75, -32], [16, -57], [40, -56], [-18, -40], [-8, -42]];
   function rescue(quiet = false) {
     if (state !== 'run') return;
     let bestD = Infinity, spot = SAFE[0];
@@ -1030,6 +1035,9 @@ async function init() {
   });
   addEventListener('blur', () => { keys.clear(); charge = -1; if (grab) grab.held = false; });
   panel.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
+  // a long press on the game must not open the copy menu or the magnifier (iOS); typing a nickname still works
+  panel.addEventListener('contextmenu', (e) => { if (!e.target.closest('input, a')) e.preventDefault(); });
+  pad.addEventListener('touchstart', (e) => { if (e.target.closest('button')) e.preventDefault(); }, { passive: false });
   canvas.addEventListener('pointerdown', () => { if (state === 'pause') togglePause(); else if (state !== 'run' && state !== 'shop') press('jump'); });
   pad.querySelectorAll('[data-act]').forEach((btn) => {
     const act = btn.dataset.act;
@@ -1119,6 +1127,12 @@ async function init() {
     cx = hx + (cx - hx) * camBack; cy = hy + (cy - hy) * camBack; cz = hz + (cz - hz) * camBack;
     camera.position.set(cx, cy, cz);
     look.set(p.x + fx * 3, camY + 1.2, p.z + fz * 3);
+    if (panT > 0) {                                  // something blew up: glance over at it for a moment
+      panT -= dt;
+      const w = Math.min(1, (1.6 - panT) * 4, panT * 2) * 0.45;
+      panDir.subVectors(panAt, camera.position).normalize().multiplyScalar(look.distanceTo(camera.position)).add(camera.position);
+      look.lerp(panDir, Math.max(0, w));
+    }
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.y += (Math.random() - 0.5) * shake;
@@ -1131,7 +1145,8 @@ async function init() {
       camera.lookAt(p.x, p.y + 0.9, p.z);
     }
   }
-  let testView = null;
+  let testView = null, panT = 0;
+  const panAt = new THREE.Vector3(), panDir = new THREE.Vector3();
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -1206,6 +1221,8 @@ async function init() {
     updateRig(dt, clock);
     updateCamera(dt);
     sky?.update(dt, camera);
+    rain.update(dt, camera);
+    extras(dt, clock);
     park.shop?.spin(dt);
     world?.update(dt);
     if (state === 'run' && active) {
@@ -1213,7 +1230,7 @@ async function init() {
       if (store.fx.has('fx-trail') && (mode === 'ground' || mode === 'manual') && speed > 4) { fxAt.set(p.x, p.y + 0.08, p.z); fx.trail(fxAt, dt); }
     }
     fx.update(dt);
-    sfx.update(state === 'run' && active && (mode === 'ground' || mode === 'manual'), speed, state === 'run' && active && mode === 'grind', false);
+    sfx.update(state === 'run' && active && (mode === 'ground' || mode === 'manual'), speed, state === 'run' && active && mode === 'grind', false, active ? wetNow * (p.y > -2 ? 1 : 0.25) : 0);
     const near = nearShop();
     if (near !== wasNear) { wasNear = near; enterBtn.hidden = !near; if (near) enterBtn.querySelector('b').textContent = store.wallet.toLocaleString('tr-TR'); }
     renderer.render(scene, camera);
@@ -1232,6 +1249,8 @@ async function init() {
       set(x, z, h, sp, y = 0.5) { p.set(x, H(x, z, y), z); camY = p.y; heading = h; camYaw = h; speed = sp; mode = 'ground'; lastVy = 0; },
       special(v) { special = v; },
       view(v) { testView = v; },
+      rain(v) { rain.force(v); },
+      bonus() { dropBonus(); return { ...bonus }; },
       sky(i, ev) { if (i !== undefined) sky?.force(i, ev); return sky?.state(); },
       freeze(v) { if (v) state = 'idle'; },
       world, H, blocked,
@@ -1342,7 +1361,12 @@ async function init() {
   soundBtn.setAttribute('aria-pressed', String(!sfx.muted));
   soundBtn.addEventListener('click', (e) => { sfx.unlock(); toggleSound(); e.currentTarget.blur(); });
   // a crash in the sky: the bang reaches the park a little late and softer the further it is
-  if (sky) sky.onBoom = (at, k) => { const d = camera.position.distanceTo(at); setTimeout(() => sfx.play('boom', clamp(1.2 * k * 30 / Math.max(30, d), 0.25, 1)), Math.min(400, d * 3)); };
+  if (sky) sky.onBoom = (at, k) => {
+    const d = camera.position.distanceTo(at);
+    setTimeout(() => sfx.play('boom', clamp(1.2 * k * 30 / Math.max(30, d), 0.25, 1)), Math.min(400, d * 3));
+    if (state === 'run' && p.y > -2 && (mode === 'ground' || mode === 'walk') && !reduced) { panAt.copy(at); panT = 1.6; }
+    if (k >= 2 && state === 'run') setTimeout(dropBonus, 900);       // the blimp lets a bonus fall
+  };
   if (world) world.train.onWarn = () => { if (p.x > 24 && p.y < 1) sfx.play('horn'); };
   const board = buildBoard(panel, {
     open() { before = state === 'run' ? 'pause' : state; if (state === 'run') { keys.clear(); charge = -1; } state = 'board'; panel.classList.add('is-board'); },
@@ -1352,6 +1376,92 @@ async function init() {
     fmtTime,
   });
   $('.game__boardbtn').addEventListener('click', (e) => { e.currentTarget.blur(); if (state === 'board') board.close(); else if (state !== 'shop') board.open(); });
+  // ---------- mission arrow, the falling bonus, the minimap, the weather ----------
+  // a flat arrow over the head, tipped up a little towards the camera so it reads from behind
+  const arrowShape = new THREE.Shape([[0, 0.42], [0.3, 0.05], [0.11, 0.05], [0.11, -0.3], [-0.11, -0.3], [-0.11, 0.05], [-0.3, 0.05]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const arrowInner = new THREE.Mesh(new THREE.ShapeGeometry(arrowShape).rotateX(Math.PI / 2 - 0.45), new THREE.MeshBasicMaterial({ color: '#ff5a1f', side: THREE.DoubleSide, fog: false, depthTest: false }));
+  arrowInner.renderOrder = 5;
+  const arrow = new THREE.Group(); arrow.add(arrowInner);
+  arrow.visible = false; scene.add(arrow);
+  const tgt = new THREE.Vector3();
+  const Z = world?.zones;
+  const metroIn = [[36, 7, 0], [44, -36, 0]], metroOut = [[38, 7, -4.5], [44, -20, -4.5]];
+  const nearestOf = (list) => list.reduce((a, b) => (Math.hypot(b[0] - p.x, b[1] - p.z) < Math.hypot(a[0] - p.x, a[1] - p.z) ? b : a));
+  // where the current mission wants you; a way down or up first when it is on another level
+  function missionTarget() {
+    const m = missions.current;
+    if (!m || !Z) return null;
+    let x, z, y = 0;
+    switch (m.id) {
+      case 'deck': case 'drop': x = 36; z = -20; y = 3.4; break;
+      case 'metro': x = 40; z = 2; y = -4.5; break;
+      case 'sewer': x = 51; z = 22; y = -6.2; break;
+      case 'track': x = 44; z = -6.5; y = -5.7; break;
+      case 'train': x = 52; z = -1; y = -4.5; break;
+      case 'park': case 'walk': x = Z.fountain[0]; z = Z.fountain[1] + 6; break;
+      case 'hops': { let bd = Infinity; for (const b of bombs) { if (!b.alive) continue; const d = Math.hypot(b.x - p.x, b.z - p.z) + Math.abs(b.lvl - p.y) * 10; if (d < bd) { bd = d; x = b.x; z = b.z; y = b.lvl; } } if (x === undefined) return null; break; }
+      case 'crash': { let bd = Infinity; for (const l of letters) { if (l.got) continue; const d = Math.hypot(l.x - p.x, l.z - p.z); if (d < bd) { bd = d; x = l.x; z = l.z; y = l.y - 1; } } if (x === undefined) return null; break; }
+      default: return null;
+    }
+    const down = p.y < -2, wantDown = y < -2;
+    if (wantDown && !down) { const e = nearestOf(metroIn); return tgt.set(e[0], 0, e[1]); }
+    if (!wantDown && down) { const e = z < -26 ? metroOut[1] : nearestOf(metroOut); return tgt.set(e[0], e[2], e[1]); }
+    return tgt.set(x, y, z);
+  }
+  // a bonus that drops from the blimp, on a little parachute, somewhere near you
+  const bonusG = new THREE.Group();
+  {
+    const gold = new THREE.MeshBasicMaterial({ color: '#ffd25a', fog: false });
+    const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 16).rotateX(Math.PI / 2), gold);
+    const chute = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#cc3300', side: THREE.DoubleSide, fog: false }));
+    chute.position.y = 1.6; chute.name = 'chute';
+    const glowB = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(art.glow('255,210,90')), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    glowB.scale.setScalar(2.2);
+    bonusG.add(coin, chute, glowB); bonusG.visible = false; scene.add(bonusG);
+  }
+  const bonus = { on: false, x: 0, z: 0, y: 0, ground: 0, t: 0 };
+  function dropBonus() {
+    if (state !== 'run' || bonus.on) return;
+    const lvl = p.y > 2.5 ? 3.4 : p.y < -2 ? (p.y < -5.5 ? -6.2 : -4.5) : 0;
+    const spots = SAFE.filter((q) => Math.abs((q[2] || 0) - lvl) < 1 && Math.hypot(q[0] - p.x, q[1] - p.z) > 6);
+    const q = spots.length ? spots.reduce((a, b) => (Math.hypot(b[0] - p.x, b[1] - p.z) < Math.hypot(a[0] - p.x, a[1] - p.z) ? b : a)) : SAFE[0];
+    bonus.on = true; bonus.x = q[0]; bonus.z = q[1]; bonus.ground = H(q[0], q[1], (q[2] || 0) + 0.3) + 0.8; bonus.y = Math.min(bonus.ground + 16, (ceil(q[0], q[1], bonus.ground) || 99) - 0.6); bonus.t = 0;
+    bonusG.visible = true; bonusG.getObjectByName('chute').visible = true;
+    say('Bonus düşüyor!', 1.2, 'tr');
+  }
+  const mapEl = $('.game__map');
+  const map = mapEl && Z ? buildMinimap(mapEl, { A, zones: Z, door }) : null;
+  addEventListener('resize', () => map?.resize());
+  let mapT = 0;
+  function extras(dt, t) {
+    // weather: the street darkens and takes on a wet sheen
+    wetNow = rain.wet;
+    park.M.ground.color.copy(groundCol).lerp(wetCol, wetNow * 0.45);
+    // bonus
+    if (bonus.on) {
+      bonus.t += dt;
+      if (bonus.y > bonus.ground) bonus.y = Math.max(bonus.ground, bonus.y - dt * 3.2);
+      else bonusG.getObjectByName('chute').visible = false;
+      bonusG.position.set(bonus.x + Math.sin(bonus.t * 1.3) * (bonus.y > bonus.ground ? 0.6 : 0), bonus.y + (bonus.y <= bonus.ground ? Math.sin(t * 3) * 0.12 : 0), bonus.z);
+      bonusG.children[0].rotation.y += dt * 3;
+      if (state === 'run' && Math.hypot(p.x - bonus.x, p.z - bonus.z) < 1.5 && Math.abs(p.y + 0.8 - bonus.y) < 1.8) {
+        bonus.on = false; bonusG.visible = false;
+        score += 1000; earn(1000); scoreEl.textContent = score; say('Bonus +1000', 1.2, 'tr'); sfx.play('buy');
+      } else if (bonus.t > 45 || state === 'over') { bonus.on = false; bonusG.visible = false; }
+    }
+    // mission arrow over the head
+    const T = state === 'run' ? missionTarget() : null;
+    const dist = T ? Math.hypot(T.x - p.x, T.z - p.z) : 0;
+    arrow.visible = !!T && dist > 4 && state === 'run';
+    if (arrow.visible) {
+      arrow.position.set(p.x, p.y + 2.45 + Math.sin(t * 4) * 0.08, p.z);
+      arrow.rotation.set(0, Math.atan2(T.x - p.x, T.z - p.z), 0);
+    }
+    // minimap, a few times a second
+    panel.classList.toggle('is-run', state === 'run');
+    if (map && (mapT -= dt) <= 0) { mapT = 0.08; map.draw(p, heading + offset, T, bonus.on ? bonus : null, t); }
+  }
+
   renderMission();
 
   reset();

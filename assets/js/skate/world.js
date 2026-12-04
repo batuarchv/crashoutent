@@ -402,12 +402,21 @@ export function buildWorld(k) {
     scene.add(trunks, leaves);
   }
   // benches (ledges), a rail by the west path, lamps (light without the cost: just glow), a mural
-  ledge(FX - 8.6, FZ - 3, FX - 8.6, FZ + 3, 0.45, 0.6);
+  ledge(12.5, -41, 12.5, -35, 0.45, 0.6);                              // (the west one sits clear of the bowl)
   ledge(FX + 8.6, FZ - 3, FX + 8.6, FZ + 3, 0.45, 0.6);
   ledge(30, -53, 37, -53, 0.45, 0.6);
   ledge(-8, -36, -1, -36, 0.45, 0.6);
   rail(-18, -44, -6, -44, 0.6);
   kicker(-16, -55, -Math.PI / 2);
+  // a small bowl in the middle west of the park: three quarter pipes facing in, open to the south to roll in
+  {
+    const BX0 = -4, BX1 = 10, BZ0 = -57, BZ1 = -47, HB = 1.4;
+    quarter((BX0 + BX1) / 2, BZ0, Math.PI, BX1 - BX0, HB, 1.0);
+    quarter(BX0, (BZ0 + BZ1) / 2, -Math.PI / 2, BZ1 - BZ0, HB, 1.0);
+    quarter(BX1, (BZ0 + BZ1) / 2, Math.PI / 2, BZ1 - BZ0, HB, 1.0);
+  }
+  // a long rail through the trees on the east side
+  rail(29, -42.5, 54, -42.5, 0.55);
   {
     const glowT = art.tex(art.glow('255,214,160'), { wrap: false, nearest: false });
     for (const [x, z] of [[FX - 7.5, FZ - 6], [FX + 7.5, FZ + 6], [FX + 7.5, FZ - 6], [FX - 7.5, FZ + 6], [24.5, -30], [41, -40], [-20, -42], [12, -62]]) {

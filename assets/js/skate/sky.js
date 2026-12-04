@@ -197,7 +197,7 @@ export async function buildSky(scene, { city = [] } = {}) {
     const ok = city.filter((b) => {
       tmp.set(b.x - camera.position.x, 0, b.z - camera.position.z);
       const d = tmp.length();
-      return d > 28 && d < 110 && tmp.dot(fwd) / d > 0.75;
+      return d > 26 && d < 90 && tmp.dot(fwd) / d > 0.88;              // near the middle of the view
     });
     return ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
   }
@@ -213,7 +213,9 @@ export async function buildSky(scene, { city = [] } = {}) {
         f.ev = 'crash';
         // the facade facing the camera, low enough to be in view
         const cx = THREE.MathUtils.clamp(camera.position.x, b.x - b.w / 2, b.x + b.w / 2), cz = THREE.MathUtils.clamp(camera.position.z, b.z - b.d / 2, b.z + b.d / 2);
-        f.hitAt = new THREE.Vector3(cx, Math.min(b.h - 1, 6 + Math.random() * 4), cz);
+        // no higher than ~7 degrees above the camera, so it lands in the open middle of the screen, not under the HUD
+        const dd = Math.hypot(cx - camera.position.x, cz - camera.position.z);
+        f.hitAt = new THREE.Vector3(cx, THREE.MathUtils.clamp(camera.position.y + dd * Math.tan(0.12), 3, b.h - 1), cz);
         tmp.set(camera.position.x - cx, 0, camera.position.z - cz).normalize(); f.hitAt.addScaledVector(tmp, 1.2);   // just off the wall, so the fire shows
         camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
         const side = new THREE.Vector3(-fwd.z, 0, fwd.x).multiplyScalar(Math.random() < 0.5 ? 1 : -1);

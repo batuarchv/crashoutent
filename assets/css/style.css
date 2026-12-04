@@ -551,3 +551,29 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   html { scroll-behavior: auto; scroll-snap-type: none; }
   .js .panel:not(.hero) > * { opacity: 1; transform: none; }
 }
+
+/* ---------- minimap, quieter buttons while riding, touch comfort ---------- */
+.game__map { position: absolute; left: var(--pad); bottom: 14px; width: 116px; border-radius: 8px; background: rgba(0, 0, 0, 0.55); box-shadow: 0 0 0 1px rgba(221, 221, 221, 0.15); pointer-events: none; z-index: 2; }
+.game__pad:not([hidden]) ~ .game__map { bottom: auto; top: 96px; left: auto; right: 12px; width: 92px; }
+.is-intro .game__map, .is-board .game__map, .is-store .game__map { visibility: hidden; }
+.game__opts { transition: opacity 0.25s, transform 0.25s var(--ease); transform-origin: top right; }
+.game.is-run .game__opts { opacity: 0.45; transform: scale(0.9); }
+.game.is-run .game__opts:hover, .game.is-run .game__opts:focus-within { opacity: 1; transform: none; }
+/* long-press on a button must never select text or bring up the magnifier */
+.game { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.game input { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.game__pad, .game__pad * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@media (pointer: coarse) {
+  .game__pad { grid-template-columns: 66px 66px 1fr 62px 62px 62px; grid-template-rows: 56px 66px; gap: 10px; }
+  .game__pad button { font-size: 14px; }
+  .game__pad:not([hidden]) ~ .game__combo { bottom: 152px; }
+}
+@media (max-width: 640px) { .game__hint { display: none; } }
+
+/* ---------- app mode: opened from the home screen, the game is the whole screen ---------- */
+html.app, html.app body { height: 100%; overflow: hidden; scroll-snap-type: none; background: #000; }
+html.app header.nav, html.app .dots, html.app main > section:not(#oyun), html.app footer { display: none !important; }
+html.app #oyun { min-height: 100dvh; height: 100dvh; padding: max(10px, env(safe-area-inset-top)) 0 max(8px, env(safe-area-inset-bottom)); }
+html.app #oyun > * { opacity: 1 !important; transform: none !important; }
+html.app .game__stage { height: auto; min-height: 0; align-self: stretch; margin: 6px 0 0; }
+html.app .game { grid-template-rows: auto 1fr auto; }

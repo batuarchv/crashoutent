@@ -1,0 +1,18 @@
+{
+  "name": "Crash Out Skate",
+  "short_name": "Crash Out",
+  "description": "Crash Out Entertainment kaykay oyunu",
+  "lang": "tr",
+  "start_url": "./?app=1#oyun",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "assets/img/app/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/img/app/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/img/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

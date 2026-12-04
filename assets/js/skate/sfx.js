@@ -6,7 +6,7 @@ const KEY = 'co-skate3d-sound';
 export function buildSfx() {
   let ctx = null, out = null, noise = null;
   let muted = localStorage.getItem(KEY) === 'off';
-  let roll = null, grind = null;
+  let roll = null, grind = null, rainL = null;
 
   function unlock() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -23,6 +23,7 @@ export function buildSfx() {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     roll = loop(380, 0.9);
     grind = loop(2600, 6);
+    rainL = loop(5200, 0.5);
   }
   // a looping filtered noise whose level follows the game (wheels, grind)
   function loop(freq, q) {
@@ -91,13 +92,14 @@ export function buildSfx() {
     },
     play(name, ...args) { if (ctx && !muted && ctx.state === 'running') SOUNDS[name]?.(...args); },
     // called every frame: wheels follow the speed on the ground, the grind loop follows the rail
-    update(rolling, speed, grinding, slow) {
+    update(rolling, speed, grinding, slow, wet = 0) {
       if (!ctx) return;
       const t = now();
       const r = rolling && !slow ? Math.min(1, speed / 12) : 0;
       roll.g.gain.setTargetAtTime(r * 0.35, t, 0.06);
       roll.f.frequency.setTargetAtTime(240 + r * 380, t, 0.1);
       grind.g.gain.setTargetAtTime(grinding && !slow ? 0.22 : 0, t, 0.04);
+      rainL.g.gain.setTargetAtTime(wet * 0.16, t, 0.5);
     },
   };
 }

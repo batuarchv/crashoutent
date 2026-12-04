@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import * as art from './art.js?v=2';
 import { buildShopfront } from './shopfront.js?v=2';
-import { buildWorld } from './world.js?v=3';
+import { buildWorld } from './world.js?v=4';
 
 export const A = 26;                       // arena half size (m)
 const IMG = 'assets/img/';
@@ -451,5 +451,5 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   // a blob shadow material, shared
   const blobMat = new THREE.MeshBasicMaterial({ map: art.tex(art.blob(), { wrap: false, nearest: false }), transparent: true, depthWrite: false });
 
-  return { H, hit, blocked, ceil, inside, inHole, city, els, rails, letters, blobMat, shopLight, qn, blade: null, shop: front, world, faceTex: art.tex(art.bombFace(), { wrap: true }) };
+  return { H, hit, blocked, ceil, inside, inHole, city, M, els, rails, letters, blobMat, shopLight, qn, blade: null, shop: front, world, faceTex: art.tex(art.bombFace(), { wrap: true }) };
 }
