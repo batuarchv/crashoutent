@@ -5,13 +5,13 @@
 // Rendered at a low resolution with simple materials, so it looks like an old console and stays light.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildPark, A } from './skate/park.js?v=7';
+import { buildPark, A } from './skate/park.js?v=8';
 import { buildRider } from './skate/rider.js?v=3';
-import { buildSky } from './skate/sky.js?v=3';
+import { buildSky } from './skate/sky.js?v=5';
 import * as art from './skate/art.js?v=2';
 import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
-import { buildSfx } from './skate/sfx.js?v=1';
-import { loadMissions, MISSIONS } from './skate/missions.js?v=2';
+import { buildSfx } from './skate/sfx.js?v=2';
+import { loadMissions, MISSIONS } from './skate/missions.js?v=4';
 import { buildBoard } from './skate/board.js?v=3';
 
 const panel = document.getElementById('oyun');
@@ -166,7 +166,7 @@ async function init() {
   const park = await buildPark(scene, { anisotropy: 1 });
   const { H, hit, blocked, ceil, inside, rails, letters, blobMat } = park;
   const world = park.world;
-  const sky = await buildSky(scene).catch((err) => { console.warn(err); return null; });
+  const sky = await buildSky(scene, { city: park.city }).catch((err) => { console.warn(err); return null; });
 
   // ---------- the skater ----------
   const deckArt = (() => {
@@ -208,7 +208,7 @@ async function init() {
   const sparkTex = art.tex(art.glow('255,170,80'), { wrap: false, nearest: false });
   const ringMat = new THREE.MeshBasicMaterial({ color: '#cc3300', transparent: true, opacity: 0.5, depthWrite: false });
   const ringGeo = new THREE.RingGeometry(0.82, 0.92, 24).rotateX(-Math.PI / 2);
-  const STATIC = [[4, -1], [-8, 2], [11, 6], [-16, 16], [18, -8], [-6, -18], [8, 22], [-20, -4], [40, -6], [52, 4], [36, -22, 3.4], [48, 5, -4.5], [39, 11, -4.5], [51, 30, -6.2], [6, -50], [30, -48], [-12, -58], [46, -60], [-2, -38], [52, -11.4, -4.5]];
+  const STATIC = [[4, -1], [-8, 2], [11, 6], [-16, 16], [18, -8], [-6, -18], [8, 22], [-20, -4], [40, -6], [52, 4], [36, -22, 3.4], [48, 5, -4.5], [39, 11, -4.5], [51, 30, -6.2], [6, -50], [30, -48], [-12, -58], [46, -60], [-2, -38], [35, -11.4, -4.5]];
   const LANES = [[-14, -13, 14, -13, 3.2], [20, -20, 20, 20, 3.8], [-8, 13, 8, 13, 3.4], [-23, -20, -23, 4, 3.2], [30, -9, 57, -9, 3.6], [33, 7, 58, 7, 3.0, -4.5], [31, -16, 44, -16, 3.0, 3.4], [-20, -62, 10, -62, 3.2], [36, -32, 36, -60, 3.4]];
   let bombs = [];
   function makeBomb(x, z, lane = null, lvl = 0) {
@@ -330,7 +330,7 @@ async function init() {
   let bailT = 0, pushing = false, pushPhase = 0;
   let tricks = [], used = new Map(), score = 0, special = 0, upT = 0, rollerT = 0, runT = 0;
   // uptime: how long you have stayed on the board since the last fall; the longest one is the record
-  let streak = 0, runUp = 0, airY0 = 0;
+  let streak = 0, runUp = 0, airY0 = 0, airZ0 = 0;
   const upKey = () => (easy ? 'co-skate3d-up-easy' : 'co-skate3d-up');
   let bestUp = Number(localStorage.getItem(upKey()) || 0);
   const bestKey = () => (easy ? 'co-skate3d-best-easy' : 'co-skate3d-best');
@@ -472,7 +472,7 @@ async function init() {
     if (mode === 'manual') endManual();
     const [fx, fz] = fwd(heading);
     vel.set(fx * speed, Math.min(vy, 12), fz * speed);
-    mode = 'air'; airT = 0; spinAcc = 0; spinDir = 0; autoRot = 0; hopped = new Set(); airY0 = p.y;
+    mode = 'air'; airT = 0; spinAcc = 0; spinDir = 0; autoRot = 0; hopped = new Set(); airY0 = p.y; airZ0 = p.z;
     grindWant = held('grind');
     pushing = false;
   }
@@ -673,7 +673,10 @@ async function init() {
     }
     // over the tracks while the metro is right under you
     const T = world?.train;
-    if (T?.on && !hopped.has(T) && p.y >= T.top && p.x > T.x0 && p.x < T.x1 && p.z > world.zones.pit[1] && p.z < world.zones.pit[3]) { hopped.add(T); addTrick('Train Hop', 1000); mission('train'); }
+    if (T?.on && !hopped.has(T) && p.y >= T.top && p.x > T.x0 && p.x < T.x1 && p.z > world.zones.pit[1] && p.z < world.zones.pit[3]) { hopped.add(T); addTrick('Train Hop', 1000); }
+    // platform to platform over the track pit
+    const PZ = world?.zones.pit;
+    if (PZ && !hopped.has('gap') && airY0 > -5 && p.y > -5 && p.x > PZ[0] && p.x < PZ[2] && ((airZ0 > PZ[3] - 0.1 && p.z < PZ[1]) || (airZ0 < PZ[1] + 0.1 && p.z > PZ[3]))) { hopped.add('gap'); addTrick('Track Gap', 400); mission('train'); }
     if (vel.y < 0 && (grindWant || held('grind') || easy) && tryGrind(prevY)) return;
     const h = H(p.x, p.z, Math.max(p.y, prevY));
     const el = hit.el;
@@ -1229,7 +1232,7 @@ async function init() {
       set(x, z, h, sp, y = 0.5) { p.set(x, H(x, z, y), z); camY = p.y; heading = h; camYaw = h; speed = sp; mode = 'ground'; lastVy = 0; },
       special(v) { special = v; },
       view(v) { testView = v; },
-      sky(i) { sky?.force(i); },
+      sky(i, ev) { if (i !== undefined) sky?.force(i, ev); return sky?.state(); },
       freeze(v) { if (v) state = 'idle'; },
       world, H, blocked,
     };
@@ -1338,6 +1341,8 @@ async function init() {
   function toggleSound() { sfx.setMuted(!sfx.muted); soundBtn.setAttribute('aria-pressed', String(!sfx.muted)); }
   soundBtn.setAttribute('aria-pressed', String(!sfx.muted));
   soundBtn.addEventListener('click', (e) => { sfx.unlock(); toggleSound(); e.currentTarget.blur(); });
+  // a crash in the sky: the bang reaches the park a little late and softer the further it is
+  if (sky) sky.onBoom = (at, k) => { const d = camera.position.distanceTo(at); setTimeout(() => sfx.play('boom', clamp(1.2 * k * 30 / Math.max(30, d), 0.25, 1)), Math.min(400, d * 3)); };
   if (world) world.train.onWarn = () => { if (p.x > 24 && p.y < 1) sfx.play('horn'); };
   const board = buildBoard(panel, {
     open() { before = state === 'run' ? 'pause' : state; if (state === 'run') { keys.clear(); charge = -1; } state = 'board'; panel.classList.add('is-board'); },

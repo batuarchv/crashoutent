@@ -344,7 +344,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .game__sound[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
 .game__icon:hover { border-color: var(--paper); }
 .game__uprec { color: var(--paper); font-variant-numeric: tabular-nums; }
-.game__mission { position: absolute; left: var(--pad); top: 30px; max-width: min(340px, 52vw); font-family: var(--label); font-size: 12px; line-height: 1.35; color: var(--muted); pointer-events: none; text-shadow: 0 1px 2px #000; }
+.game__mission { position: absolute; left: var(--pad); top: 28px; max-width: min(360px, calc(100% - 2 * var(--pad) - 330px)); padding: 4px 9px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); font-family: var(--label); font-size: 12px; line-height: 1.35; color: #bdb6aa; pointer-events: none; }
+.game__mission:empty { display: none; }
 .game__mission b { color: var(--paper); font-weight: 700; }
 .game__mission em { font-style: normal; color: #ff5a1f; }
 .game__mission.is-done { animation: game-mission 1.4s var(--ease); }
@@ -382,7 +383,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .game__board-close { border: 1px solid var(--line); flex: 0 0 auto !important; }
 .game__board-close:hover { border-color: #f1ece4; }
 .is-board .game__opts, .is-board .game__pad, .is-board .game__combo, .is-board .game__mission, .is-board .game__msg { visibility: hidden; }
-@media (max-width: 640px) { .game__mission { top: 26px; font-size: 11px; } .game__opts .game__icon { width: 30px; height: 30px; } }
+@media (max-width: 900px) { .game__mission { top: 52px; max-width: calc(100% - 2 * var(--pad)); } }
+@media (max-width: 640px) { .game__mission { font-size: 11px; } .game__opts .game__icon { width: 30px; height: 30px; } }
 .game__balance { position: absolute; left: 50%; top: 30%; width: 180px; height: 8px; margin-left: -90px; border: 1px solid rgba(255, 255, 255, 0.5); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
 .game__balance.is-on { opacity: 1; }
 .game__balance::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: rgba(255, 255, 255, 0.5); }

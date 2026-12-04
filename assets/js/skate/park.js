@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import * as art from './art.js?v=2';
 import { buildShopfront } from './shopfront.js?v=2';
-import { buildWorld } from './world.js?v=2';
+import { buildWorld } from './world.js?v=3';
 
 export const A = 26;                       // arena half size (m)
 const IMG = 'assets/img/';
@@ -263,7 +263,7 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     return c;
   })();
   const cityMat = lam({ color: '#ffffff', map: art.tex(winC, { repeat: [1, 1] }), emissive: '#ffffff', emissiveMap: art.tex(winC, { repeat: [1, 1] }), emissiveIntensity: 0.9 });
-  const rc = art.rng(5);
+  const rc = art.rng(5), city = [];
   for (const [x, z, w, d] of [[-18, -78, 14, 8], [4, -82, 12, 10], [26, -77, 12, 8], [50, -80, 14, 8], [-40, -50, 8, 14], [70, -8, 8, 16], [69, 14, 8, 14], [40, 30, 16, 8], [14, 40, 12, 8], [-42, -22, 10, 14], [-41, 24, 8, 12]]) {
     const h = 10 + rc() * 16;
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cityMat);
@@ -271,6 +271,7 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
     for (let i = 0; i < g.count; i++) g.setXY(i, g.getX(i) * w / 6, g.getY(i) * h / 12);
     b.position.set(x, h / 2, z);
     scene.add(b);
+    city.push({ x, z, w, d, h });
   }
 
   // TABAK//TRAFİK — the record shop in the west wall (see shopfront.js)
@@ -450,5 +451,5 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   // a blob shadow material, shared
   const blobMat = new THREE.MeshBasicMaterial({ map: art.tex(art.blob(), { wrap: false, nearest: false }), transparent: true, depthWrite: false });
 
-  return { H, hit, blocked, ceil, inside, inHole, els, rails, letters, blobMat, shopLight, qn, blade: null, shop: front, world, faceTex: art.tex(art.bombFace(), { wrap: true }) };
+  return { H, hit, blocked, ceil, inside, inHole, city, els, rails, letters, blobMat, shopLight, qn, blade: null, shop: front, world, faceTex: art.tex(art.bombFace(), { wrap: true }) };
 }

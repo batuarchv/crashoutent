@@ -65,9 +65,9 @@ export function buildSfx() {
       notes.forEach((n, i) => tone({ freq: n, type: 'triangle', dur: 0.32, peak: 0.16, delay: i * 0.07 }));
     },
     bail() { burst({ freq: 400, q: 0.7, type: 'lowpass', dur: 0.5, peak: 0.7 }); burst({ freq: 2400, q: 2, dur: 0.18, peak: 0.25, delay: 0.05 }); },
-    boom() {
-      burst({ freq: 900, q: 0.6, type: 'lowpass', dur: 1.6, peak: 1, sweep: 0.08 });
-      tone({ freq: 70, to: 28, dur: 1.1, peak: 0.8, type: 'sine' });
+    boom(k = 1) {
+      burst({ freq: 900, q: 0.6, type: 'lowpass', dur: 1.6 + (1 - k), peak: 1 * k, sweep: 0.08 });
+      tone({ freq: 70, to: 28, dur: 1.1 + (1 - k), peak: 0.8 * k, type: 'sine' });
     },
     letter() { tone({ freq: 880, type: 'square', dur: 0.09, peak: 0.08 }); tone({ freq: 1320, type: 'square', dur: 0.14, peak: 0.08, delay: 0.08 }); },
     crash() { [523, 659, 784, 1046, 1318].forEach((n, i) => tone({ freq: n, type: 'square', dur: 0.18, peak: 0.07, delay: i * 0.08 })); },

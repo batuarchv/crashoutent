@@ -12,9 +12,9 @@ export const MISSIONS = [
   { id: 'crash', text: 'C-R-A-S-H harflerini topla', bonus: 800 },
   { id: 'combo', text: 'Tek komboda 5.000 puan bankala', bonus: 1000 },
   { id: 'up', text: '1 dakika düşmeden kal', bonus: 1000 },
-  { id: 'train', text: 'Metro geçerken rayların üstünden atla', bonus: 1500 },
-  { id: 'park', text: 'Karşı perondan parka çık, fıskiyeye uğra', bonus: 800 },
-  { id: 'walk', text: 'Parkta kaykayı eline al, yürü (B)', bonus: 400 },
+  { id: 'train', text: 'Raylardan karşı perona atla', bonus: 1500 },
+  { id: 'park', text: 'Parka çık, fıskiyeye uğra', bonus: 800 },
+  { id: 'walk', text: 'Parkta kaykayı alıp yürü (B)', bonus: 400 },
 ];
 
 export function loadMissions() {
