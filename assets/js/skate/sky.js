@@ -34,7 +34,6 @@ export async function buildSky(scene, { city = [] } = {}) {
     x.fillStyle = '#121212'; x.fillRect(0, 0, 512, 96);
     if (grabbity) { const s = Math.min(470 / grabbity.width, 70 / grabbity.height); x.drawImage(grabbity, 256 - grabbity.width * s / 2, 48 - grabbity.height * s / 2, grabbity.width * s, grabbity.height * s); }
     else { x.font = `800 54px ${FONT}`; x.fillStyle = '#9be33b'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('GRR.ABBITY', 256, 50); }
-    x.strokeStyle = '#9be33b'; x.lineWidth = 4; x.strokeRect(2, 2, 508, 92);
     return c;
   })();
   const bannerTex = new THREE.CanvasTexture(bannerC); bannerTex.colorSpace = THREE.SRGBColorSpace;

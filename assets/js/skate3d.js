@@ -7,10 +7,10 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildPark, A } from './skate/park.js?v=11';
 import { buildRider } from './skate/rider.js?v=4';
-import { buildSky } from './skate/sky.js?v=7';
+import { buildSky } from './skate/sky.js?v=8';
 import * as art from './skate/art.js?v=2';
 import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
-import { buildSfx } from './skate/sfx.js?v=3';
+import { buildSfx } from './skate/sfx.js?v=4';
 import { buildMinimap } from './skate/minimap.js?v=1';
 import { buildRain } from './skate/weather.js?v=2';
 import { buildMusic } from './skate/music.js?v=1';
@@ -1374,6 +1374,7 @@ async function init() {
           build(reduced ? 0 : cx, reduced ? 0 : cy);
           if (reduced) pieces.forEach((q) => { q.vx = q.vy = q.w = 0; });
           want = null; t = 0;
+          sfx.play('shatter');
         }
         if (t < 0) return;
         const ac = renderer.autoClear;
@@ -1502,6 +1503,7 @@ async function init() {
       pixels(n) { pixOverride = n; resize(); },
       get bombs() { return bombs; },
       crash(x, y, z) { crash.hit(new THREE.Vector3(x, y, z)); },
+      sfxCapture(c, clk, g) { sfx.capture(c, clk, g); },
       manual(v) { manualClock = v; last = 0; },
       tick(dt) { active = true; const now = last + dt * 1000; try { frameBody(now); } catch (err) { console.error(err); } },
       tune(o) { if ('special' in o) special = o.special; if ('heading' in o) heading = o.heading; if ('speed' in o) speed = o.speed; },

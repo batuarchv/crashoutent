@@ -7,12 +7,17 @@ export function buildSfx() {
   let ctx = null, out = null, noise = null;
   let muted = localStorage.getItem(KEY) === 'off';
   let roll = null, grind = null, rainL = null;
+  // recording: an offline context, the video's clock and a gate (sound off while a shot is set up off camera)
+  let clock = null, gate = () => true;
 
   function unlock() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) { if (ctx.state === 'suspended' && !clock) ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    ctx = new AC();
+    setup(new AC());
+  }
+  function setup(c) {
+    ctx = c;
     out = ctx.createGain();
     out.gain.value = muted ? 0 : 0.55;
     const comp = ctx.createDynamicsCompressor();
@@ -33,7 +38,7 @@ export function buildSfx() {
     src.connect(f).connect(g).connect(out); src.start();
     return { f, g };
   }
-  const now = () => ctx.currentTime;
+  const now = () => (clock ? clock() : ctx.currentTime);
   function env(g, t, a, peak, dur) {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + a);
@@ -65,6 +70,16 @@ export function buildSfx() {
       const notes = big ? [523, 659, 784, 1046] : [659, 988];
       notes.forEach((n, i) => tone({ freq: n, type: 'triangle', dur: 0.32, peak: 0.16, delay: i * 0.07 }));
     },
+    // the screen breaking: a crack, then the pieces tinkling down
+    shatter() {
+      burst({ freq: 4200, q: 0.7, type: 'highpass', dur: 0.4, peak: 0.55 });
+      burst({ freq: 1500, q: 1.2, dur: 0.12, peak: 0.4 });
+      for (let i = 0; i < 14; i++) {
+        const d = 0.28 + i * 0.05 + Math.random() * 0.12;
+        tone({ freq: 2600 + Math.random() * 4200, dur: 0.06 + Math.random() * 0.14, peak: 0.035 + Math.random() * 0.03, delay: d });
+        if (i % 2) burst({ freq: 6500 + Math.random() * 2500, q: 5, dur: 0.04, peak: 0.18, delay: d + 0.01 });
+      }
+    },
     bail() { burst({ freq: 400, q: 0.7, type: 'lowpass', dur: 0.5, peak: 0.7 }); burst({ freq: 2400, q: 2, dur: 0.18, peak: 0.25, delay: 0.05 }); },
     boom(k = 1) {
       burst({ freq: 900, q: 0.6, type: 'lowpass', dur: 1.6 + (1 - k), peak: 1 * k, sweep: 0.08 });
@@ -90,11 +105,13 @@ export function buildSfx() {
       localStorage.setItem(KEY, v ? 'off' : 'on');
       if (out) out.gain.setTargetAtTime(v ? 0 : 0.55, now(), 0.05);
     },
-    play(name, ...args) { if (ctx && !muted && ctx.state === 'running') SOUNDS[name]?.(...args); },
+    play(name, ...args) { if (ctx && !muted && (clock ? gate() : ctx.state === 'running')) SOUNDS[name]?.(...args); },
+    capture(c, clk, g) { clock = clk; gate = g || gate; setup(c); },
     // called every frame: wheels follow the speed on the ground, the grind loop follows the rail
     update(rolling, speed, grinding, slow, wet = 0) {
       if (!ctx) return;
       const t = now();
+      if (clock && !gate()) rolling = grinding = false;
       const r = rolling && !slow ? Math.min(1, speed / 12) : 0;
       roll.g.gain.setTargetAtTime(r * 0.35, t, 0.06);
       roll.f.frequency.setTargetAtTime(240 + r * 380, t, 0.1);
