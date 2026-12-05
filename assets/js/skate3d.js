@@ -6,13 +6,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildPark, A } from './skate/park.js?v=11';
-import { buildRider } from './skate/rider.js?v=3';
+import { buildRider } from './skate/rider.js?v=4';
 import { buildSky } from './skate/sky.js?v=7';
 import * as art from './skate/art.js?v=2';
 import { CATALOG, CATS, loadStore, deckArts, swatch, buildFx } from './skate/store.js?v=1';
 import { buildSfx } from './skate/sfx.js?v=3';
 import { buildMinimap } from './skate/minimap.js?v=1';
-import { buildRain } from './skate/weather.js?v=1';
+import { buildRain } from './skate/weather.js?v=2';
 import { buildMusic } from './skate/music.js?v=1';
 import { loadMissions, MISSIONS } from './skate/missions.js?v=4';
 import { batchStatic } from './skate/batch.js?v=1';
@@ -884,7 +884,7 @@ async function init() {
       balanceEl.classList.remove('is-on');
       explode(new THREE.Vector3((p.x + b.g.position.x) / 2, p.y, (p.z + b.g.position.z) / 2));
       mode = 'respawn'; respawnT = 1.6;
-      say('Crash out');
+      if (!crash.hit(b.g.position)) say('Crash out');
       fell();
       return;
     }
@@ -895,7 +895,7 @@ async function init() {
     tricks = []; renderCombo();
     balanceEl.classList.remove('is-on');
     explode(new THREE.Vector3((p.x + b.g.position.x) / 2, p.y, (p.z + b.g.position.z) / 2));
-    gameOver('Crash out');
+    gameOver(crash.hit(b.g.position) ? '' : 'Crash out');
   }
   // the metro comes through: same as a bomb, the train wins
   function trainHit() {
@@ -904,15 +904,16 @@ async function init() {
     balanceEl.classList.remove('is-on');
     explode(p.clone().setY(p.y + 0.5));
     mode = 'respawn'; respawnT = 1.6; speed = 0; vel.set(0, 0, 0);    // never leave a grind/manual mode without its data
-    if (easy) { say('Metro!'); fell(); return; }
+    const shown = crash.hit(p.clone().setY(p.y + 0.5));
+    if (easy) { if (!shown) say('Metro!'); fell(); return; }
     state = 'dead';
-    gameOver('Metro!');
+    gameOver(shown ? '' : 'Metro!');
   }
   // Pro: the run is over; offer the score to the shared board
   function gameOver(text) {
     saveBest(); fell();
     panel.classList.add('is-over');
-    say(text, 0);
+    if (text) say(text, 0); else msgEl.classList.remove('is-on');
     setTimeout(() => {
       state = 'over'; say(coarse ? 'Dokun · tekrar' : 'Boşluk · tekrar', 0, 'tr'); panel.classList.remove('is-over');
       board.offer();
@@ -1106,7 +1107,7 @@ async function init() {
   const rs = { mode: 'ground', crouch: 0, steer: 0, speed: 0, push: false, pushPhase: 0, grab: null, grabK: 0, flip: null,
     grind: null, balance: 0, land: 0, bail: 0, special: 0, nose: false, airT: 0 };
   const fl = { kind: '', t: 0 };
-  let specialFx = 0;
+  let specialFx = 0, prevOffset = 0, spinRate = 0;
   function updateRig(dt, t) {
     rig.position.copy(p);
     rig.rotation.y = heading + offset;
@@ -1136,6 +1137,9 @@ async function init() {
     if (flip) { fl.kind = flip.kind; fl.t = flip.t; rs.flip = fl; } else rs.flip = null;
     rs.grind = grind?.name || null; rs.balance = grind ? grind.b : man ? man.b : 0;
     rs.land = Math.max(0, squash) * 3; rs.bail = bailT; rs.special = specialFx; rs.nose = man?.nose || false; rs.airT = airT;
+    rs.vy = mode === 'air' ? vel.y : 0; rs.toLand = mode === 'air' ? timeToLand() : 1; rs.grabT = grab?.t || 0;
+    const dOff = Math.atan2(Math.sin(offset - prevOffset), Math.cos(offset - prevOffset)); prevOffset = offset;
+    spinRate += ((mode === 'air' && dt > 0 ? dOff / dt : 0) - spinRate) * Math.min(1, dt * 10); rs.spin = spinRate;
     rider.update(dt, rs);
     // blob shadow on whatever is below
     const gh = H(p.x, p.z, p.y);
@@ -1201,6 +1205,185 @@ async function init() {
   }
   let testView = null, panT = 0, camFn = null, manualClock = false, pixOverride = 0;
   const panAt = new THREE.Vector3(), panDir = new THREE.Vector3();
+
+  // ---------- the skater in chunkier pixels than the park ----------
+  // The rider lives on layer 1. The park is drawn first (layer 0); then the rider alone goes into a
+  // small target (RIDER_K of the canvas resolution) with its own depth, and a full-screen quad lays
+  // it over the frame, writing that depth so walls and ramps in front still hide it. Nearest
+  // sampling keeps the big pixels square.
+  const RIDER_K = 0.5;
+  const riderRT = new THREE.WebGLRenderTarget(2, 2, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(2, 2) });
+  const compCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const compMat = new THREE.ShaderMaterial({
+    uniforms: { tColor: { value: riderRT.texture }, tDepth: { value: riderRT.depthTexture } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D tColor; uniform sampler2D tDepth; varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(tColor, vUv);
+        if (c.a < 0.5) discard;
+        gl_FragDepth = texture2D(tDepth, vUv).x;
+        gl_FragColor = vec4(c.rgb, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    depthTest: true, depthWrite: true,
+  });
+  const compScene = new THREE.Scene();
+  compScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), compMat));
+  rig.traverse((o) => o.layers.set(1));
+  const lightsOnRider = () => scene.traverse((o) => { if (o.isLight) o.layers.enable(1); });
+  const dbSize = new THREE.Vector2();
+  function renderFrame() {
+    camera.layers.set(0);
+    renderer.render(scene, camera);
+    if (rig.visible) renderRider();
+    crash.render();
+  }
+  function renderRider() {
+    renderer.getDrawingBufferSize(dbSize);
+    const rw = Math.max(1, Math.round(dbSize.x * RIDER_K)), rh = Math.max(1, Math.round(dbSize.y * RIDER_K));
+    if (riderRT.width !== rw || riderRT.height !== rh) riderRT.setSize(rw, rh);
+    camera.layers.set(1);
+    renderer.setRenderTarget(riderRT);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(0x000000, 1);
+    camera.layers.set(0);
+    const ac = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.render(compScene, compCam);
+    renderer.autoClear = ac;
+  }
+
+  // ---------- crash out: the screen breaks like glass ----------
+  // A bomb or the metro gets you: the frame freezes, cracks run out from the blast, the pieces fall
+  // away to show the game going on behind, and CRASH OUT slams in over it. All in WebGL, so it is in
+  // any screen recording of the canvas too.
+  const crash = (() => {
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+    const sc = new THREE.Scene();
+    let fb = null, t = -1, want = null, pieces = [], cracks = null, aspect = 1;
+    // the copied frame is already display colour: sample it and write it back as it is
+    const shardMat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: null }, opacity: { value: 1 } },
+      vertexShader: 'attribute float shade; varying vec2 vUv; varying float vS; void main() { vUv = uv; vS = shade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D map; uniform float opacity; varying vec2 vUv; varying float vS; void main() { vec3 c = texture2D(map, vUv).rgb; gl_FragColor = vec4(c * vS + max(vS - 1.0, 0.0) * 0.5, opacity); }',
+      transparent: true, depthTest: false, depthWrite: false,
+    });
+    const crackMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false, depthWrite: false });
+    const edgeMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false, depthWrite: false });
+    // the words, drawn once the brand font is in
+    const wc = document.createElement('canvas'); wc.width = 1024; wc.height = 300;
+    const wTex = new THREE.CanvasTexture(wc); wTex.colorSpace = THREE.SRGBColorSpace;
+    const word = new THREE.Mesh(new THREE.PlaneGeometry(1, 300 / 1024), new THREE.MeshBasicMaterial({ map: wTex, transparent: true, depthTest: false, depthWrite: false }));
+    word.renderOrder = 3; word.visible = false;
+    function drawWord() {
+      const x = wc.getContext('2d');
+      x.clearRect(0, 0, wc.width, wc.height);
+      x.font = '800 150px "owners-xwide", "Arial Black", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      const sz = Math.min(150, 150 * 960 / x.measureText('CRASH OUT').width);
+      x.font = `800 ${sz}px "owners-xwide", "Arial Black", sans-serif`;
+      x.lineJoin = 'round'; x.lineWidth = sz * 0.16; x.strokeStyle = '#0c0b0b'; x.strokeText('CRASH OUT', 512, 160);
+      x.fillStyle = '#e0401f'; x.fillText('CRASH OUT', 512, 150);
+      x.lineWidth = sz * 0.035; x.strokeStyle = '#f1ece4'; x.strokeText('CRASH OUT', 512, 150);
+      wTex.needsUpdate = true;
+    }
+    document.fonts?.ready.then(drawWord); drawWord();
+    function build(cx, cy) {
+      for (const p0 of pieces) { sc.remove(p0.m); p0.m.geometry.dispose(); p0.m.children[0].geometry.dispose(); }
+      if (cracks) { sc.remove(cracks); cracks.geometry.dispose(); }
+      pieces = [];
+      const R = [0, 0.1, 0.26, 0.5, 0.85, 1.35, 3.2], N = 11, jit = Math.random() * TAU;
+      const V = R.map((r, k) => Array.from({ length: N }, (_, j) => {
+        const a = jit + (j + (k ? (Math.random() - 0.5) * 0.55 : 0)) / N * TAU, rr = r * (k ? 0.85 + Math.random() * 0.3 : 0);
+        return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
+      }));
+      const lines = [];
+      const add = (poly, k) => {
+        const c = poly.reduce((o, q) => [o[0] + q[0] / poly.length, o[1] + q[1] / poly.length], [0, 0]);
+        const pos = [], uv = [], sh = [], edge = [];
+        // each piece catches the light a little differently, brighter along the edge it broke off from
+        const tilt = 0.82 + Math.random() * 0.36, gx = Math.random() - 0.5, gy = Math.random() - 0.5;
+        for (let i = 1; i + 1 < poly.length; i++) for (const q of [poly[0], poly[i], poly[i + 1]]) {
+          pos.push(q[0] - c[0], q[1] - c[1], 0); uv.push((q[0] / aspect + 1) / 2, (q[1] + 1) / 2);
+          sh.push(tilt + ((q[0] - c[0]) * gx + (q[1] - c[1]) * gy) * 1.4);
+        }
+        for (const q of poly) edge.push(q[0] - c[0], q[1] - c[1], 0);
+        for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; lines.push(a[0], a[1], 0, b[0], b[1], 0); }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('shade', new THREE.Float32BufferAttribute(sh, 1));
+        const m = new THREE.Mesh(g, shardMat); m.position.set(c[0], c[1], 0); m.renderOrder = 1; sc.add(m);
+        const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(edge, 3));
+        const e = new THREE.LineLoop(eg, edgeMat); e.renderOrder = 2; m.add(e);
+        const dx = c[0] - cx, dy = c[1] - cy, dl = Math.hypot(dx, dy) || 1;
+        const sp = 0.25 + Math.random() * 0.6;
+        pieces.push({ m, c, k, vx: dx / dl * sp, vy: dy / dl * sp * 0.4 + 0.15 + Math.random() * 0.35, w: (Math.random() - 0.5) * 6, at: 0.3 + k * 0.03 + Math.random() * 0.12, nx: dx / dl, ny: dy / dl });
+      };
+      for (let k = 0; k + 1 < R.length; k++) for (let j = 0; j < N; j++) {
+        const a = V[k][j], b = V[k][(j + 1) % N], c = V[k + 1][(j + 1) % N], d = V[k + 1][j];
+        if (k === 0) add([a, c, d], k);
+        else if (k >= 3) { add([a, b, c], k); add([a, c, d], k); }
+        else add([a, b, c, d], k);
+      }
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+      cracks = new THREE.LineSegments(lg, crackMat); cracks.renderOrder = 2; sc.add(cracks);
+    }
+    sc.add(word);
+    return {
+      // ask for it now; the next drawn frame (the blast already in it) is the glass that breaks
+      hit(at) { if (!canvas.isConnected) return false; want = at.clone(); return true; },
+      update(dt) {
+        if (t < 0) return;
+        t += dt;
+        if (t > 1.7) { t = -1; word.visible = false; return; }
+        const g = 6.5;
+        for (const q of pieces) {
+          const f = Math.max(0, t - q.at);
+          const pre = Math.min(1, t / 0.2) * 0.006 * q.k;                     // pieces settle apart along the cracks
+          q.m.position.set(q.c[0] + q.nx * pre + q.vx * f, q.c[1] + q.ny * pre + q.vy * f - 0.5 * g * f * f, 0);
+          q.m.rotation.z = q.w * f;
+          q.m.scale.setScalar(1 - Math.min(0.3, f * 0.35));
+        }
+        shardMat.uniforms.opacity.value = t < 1.2 ? 1 : Math.max(0, 1 - (t - 1.2) / 0.4);
+        crackMat.opacity = 0.95 * Math.min(1, t / 0.06) * Math.max(0, 1 - Math.max(0, t - 0.3) / 0.12);
+        edgeMat.opacity = 0.55 * Math.min(1, t / 0.06) * shardMat.uniforms.opacity.value;
+        const w = Math.max(0, t - 0.1);
+        word.visible = w > 0;
+        const pop = w < 0.12 ? 1.6 - 0.6 * (w / 0.12) : 1;                  // slams in, then holds
+        const ww = Math.min(2.3, aspect * 1.85);
+        word.scale.set(ww * pop, ww * pop, 1);
+        word.rotation.z = -0.07;
+        word.position.set(0, aspect < 1 ? 0.12 : 0.05, 0);
+        word.material.opacity = w < 1.3 ? 1 : Math.max(0, 1 - (w - 1.3) / 0.3);
+      },
+      render() {
+        if (want) {
+          renderer.getDrawingBufferSize(dbSize);
+          if (!fb || fb.image.width !== dbSize.x || fb.image.height !== dbSize.y) {
+            fb?.dispose();
+            fb = new THREE.FramebufferTexture(dbSize.x, dbSize.y);
+            fb.minFilter = fb.magFilter = THREE.NearestFilter;
+            shardMat.uniforms.map.value = fb;
+          }
+          renderer.copyFramebufferToTexture(fb);
+          aspect = dbSize.x / dbSize.y;
+          cam.left = -aspect; cam.right = aspect; cam.updateProjectionMatrix();
+          const v = want.clone().project(camera);
+          const cx = THREE.MathUtils.clamp(v.x, -0.8, 0.8) * aspect, cy = THREE.MathUtils.clamp(v.y, -0.8, 0.8);
+          build(reduced ? 0 : cx, reduced ? 0 : cy);
+          if (reduced) pieces.forEach((q) => { q.vx = q.vy = q.w = 0; });
+          want = null; t = 0;
+        }
+        if (t < 0) return;
+        const ac = renderer.autoClear;
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        renderer.render(sc, cam);
+        renderer.autoClear = ac;
+      },
+    };
+  })();
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -1279,7 +1462,7 @@ async function init() {
     updateCamera(dt);
     sky?.update(dt, camera);
     skyline.update(dt, camera);
-    rain.update(dt, camera);
+    rain.update(dt, camera, p.y < -1.5 || camera.position.y < -0.5 || ceil(camera.position.x, camera.position.z, camera.position.y) < 1e8);   // no rain under a roof
     extras(dt, clock);
     park.shop?.spin(dt);
     world?.update(dt);
@@ -1288,10 +1471,11 @@ async function init() {
       if (store.fx.has('fx-trail') && (mode === 'ground' || mode === 'manual') && speed > 4) { fxAt.set(p.x, p.y + 0.08, p.z); fx.trail(fxAt, dt); }
     }
     fx.update(dt);
+    crash.update(dt);
     sfx.update(state === 'run' && active && (mode === 'ground' || mode === 'manual'), speed, state === 'run' && active && mode === 'grind', false, active ? wetNow * (p.y > -2 ? 1 : 0.25) : 0);
     const near = nearShop();
     if (near !== wasNear) { wasNear = near; enterBtn.hidden = !near; if (near) enterBtn.querySelector('b').textContent = store.wallet.toLocaleString('tr-TR'); }
-    renderer.render(scene, camera);
+    renderFrame();
   }
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
@@ -1317,6 +1501,7 @@ async function init() {
       cam(f) { camFn = f; },
       pixels(n) { pixOverride = n; resize(); },
       get bombs() { return bombs; },
+      crash(x, y, z) { crash.hit(new THREE.Vector3(x, y, z)); },
       manual(v) { manualClock = v; last = 0; },
       tick(dt) { active = true; const now = last + dt * 1000; try { frameBody(now); } catch (err) { console.error(err); } },
       tune(o) { if ('special' in o) special = o.special; if ('heading' in o) heading = o.heading; if ('speed' in o) speed = o.speed; },
@@ -1615,5 +1800,6 @@ async function init() {
   resize();
   showIntro(true);
   panel.classList.add('has-game');
+  lightsOnRider();                                       // every light in the level also lights the skater's layer
   if (!raf) raf = requestAnimationFrame(frame);
 }

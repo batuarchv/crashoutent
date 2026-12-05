@@ -162,6 +162,7 @@ export async function buildRider(deckArt) {
     yaw: Math.PI / 2, pelvisY: 0.82, pelvisX: 0, pelvisZ: 0, pitch: 0.15, twist: -0.3, headYaw: -0.9, headPitch: 0,
     lift: 0, bPitch: 0, bRoll: 0, bYaw: 0, bY: 0, bPivot: 0,
     footLift: 0, push: 0, armsUp: 0, swing: 0, walk: 0, carry: 0,
+    look: 0.1, style: 0,                                       // face pitch (down at the landing), free arm thrown out on a grab
   };
   const hand = { l: new THREE.Vector3(), r: new THREE.Vector3() };
   const handGoal = { l: new THREE.Vector3(), r: new THREE.Vector3() };
@@ -201,7 +202,7 @@ export async function buildRider(deckArt) {
       mode: 'ground'|'air'|'grind'|'manual'|'bail', crouch 0..1, steer -1..1, speed,
       push 0..1 (push phase while pushing, or -1), grab: name|null, grabK 0..1,
       flip: { kind, t 0..1 } | null, grind: kind|null, balance -1..1, land 0..1 (squash), bail 0..,
-      special: 0..1, nose: bool (nose manual)
+      special: 0..1, nose: bool (nose manual), airT, vy, toLand (s), spin (rad/s), grabT (s)
     }
   */
   function update(dt, s) {
@@ -211,7 +212,13 @@ export async function buildRider(deckArt) {
       yaw: Math.PI / 2, pelvisY: 0.84 - 0.24 * s.crouch - 0.12 * s.land, pelvisX: 0.02, pelvisZ: 0,
       pitch: 0.12 + 0.35 * s.crouch, twist: -0.3 - 0.15 * s.steer, headYaw: -0.95 + 0.2 * s.steer, headPitch: 0.05 + 0.15 * s.crouch,
       lift: 0, bPitch: 0, bRoll: 0, bYaw: 0, bY: 0, bPivot: 0, footLift: 0, push: 0, armsUp: 0, swing: s.steer, walk: 0, carry: 0,
+      look: 0.12 + 0.12 * s.crouch, style: 0,
     };
+    // carving: lean over the toes into a toeside turn, sit back on the heels into a heelside one
+    if (s.mode === 'ground') {
+      const st = s.steer * Math.min(1, (s.speed || 0) / 8);
+      tgt.pitch += 0.16 * st; tgt.pelvisX += 0.07 * st; tgt.pelvisY -= 0.05 * Math.abs(st); tgt.headPitch += 0.08 * st;
+    }
     if (s.mode === 'walk') {                           // on foot, facing where we go
       const st = Math.min(1, Math.abs(s.walkSp || 0) / 3);
       tgt.walk = 1; tgt.carry = 1; tgt.yaw = 0; tgt.twist = 0; tgt.headYaw = 0; tgt.headPitch = 0.05; tgt.pitch = 0.06 + 0.06 * st;
@@ -222,15 +229,39 @@ export async function buildRider(deckArt) {
       tgt.push = 1; tgt.yaw = 0.5; tgt.twist = 0.1; tgt.headYaw = -0.15; tgt.pitch = 0.3; tgt.pelvisY = 0.74; tgt.pelvisZ = 0.12; tgt.pelvisX = 0.08;
     }
     if (air) {
-      const tuck = s.grab ? 1 : s.flip ? 0.7 : 0.35;
-      tgt.lift = 0.12 + 0.36 * tuck * (s.grab ? s.grabK : 1);
-      tgt.pelvisY = 0.86 + 0.02 * tuck; tgt.pitch = 0.25 + 0.35 * tuck; tgt.armsUp = s.grab ? 0 : 1;
-      if (s.flip) { tgt.footLift = Math.sin(Math.min(1, s.flip.t) * Math.PI) * 0.2; tgt.lift += 0.08; }
-      if (s.grab === 'Method') { tgt.bRoll = -0.9; tgt.bPitch = 0.1; tgt.twist = -0.6; tgt.pitch = 0.45; }
-      if (s.grab === 'Nosegrab') { tgt.bPitch = -0.35; }
-      if (s.grab === 'Tailgrab') { tgt.bPitch = 0.35; }
-      if (s.grab === 'Crash Out') { tgt.armsUp = 1.6; tgt.pitch = -0.1; tgt.headPitch = -0.35; tgt.lift = 0.2; }
+      const a = s.airT || 0, toLand = s.toLand ?? 1;
+      // the pop: the body springs up off the tail, then the knees come up to the chest
+      const tuck = s.grab ? 1.15 : s.flip ? 0.85 : 0.45;
+      const up = Math.min(1, Math.max(0, (a - 0.04) / 0.16));
+      tgt.lift = (0.14 + 0.38 * tuck * (s.grab ? s.grabK : 1)) * up;
+      tgt.pelvisY = 0.88 + 0.02 * tuck + (a < 0.1 ? 0.07 : 0); tgt.pitch = 0.22 + 0.36 * tuck; tgt.armsUp = s.grab ? 0 : 0.85;
+      tgt.swing = Math.sin(a * 5.5) * 0.35 + s.steer * 0.5;              // arms keep the balance in the air
+      tgt.look = (s.vy ?? 0) < 0 ? 0.42 : 0.12;                          // eyes on the landing on the way down
+      if (s.flip) {
+        // knees snap up so the board can turn under the feet, then the feet stomp back down on it: the catch
+        const ft = Math.min(1, s.flip.t);
+        tgt.footLift = ft < 0.12 ? (ft / 0.12) * 0.2 : ft < 0.6 ? 0.2 : Math.max(0, 0.2 * (1 - (ft - 0.6) / 0.18));
+        tgt.lift += 0.08; tgt.armsUp = 0.95; tgt.look = 0.55;                 // watching the board spin
+      }
+      if (s.grab) {
+        const tw = Math.min(1, Math.max(0, ((s.grabT || 0) - 0.12) / 0.3));   // the tweak comes in as the grab is held
+        tgt.style = 1; tgt.look = 0.3;
+        if (s.grab === 'Indy') { tgt.bRoll = 0.3 * tw; tgt.twist = -0.55 - 0.2 * tw; tgt.headYaw = -0.6; }
+        if (s.grab === 'Melon') { tgt.bRoll = -0.35 * tw; tgt.twist = -0.15; tgt.headYaw = -1.2; }
+        if (s.grab === 'Method') { tgt.bRoll = -0.9 - 0.35 * tw; tgt.bPitch = 0.1; tgt.twist = -0.6 - 0.25 * tw; tgt.pitch = 0.42 - 0.12 * tw; tgt.look = 0.05; }
+        if (s.grab === 'Nosegrab') { tgt.bPitch = -0.35 - 0.25 * tw; tgt.pelvisZ = 0.08; }
+        if (s.grab === 'Tailgrab') { tgt.bPitch = 0.35 + 0.25 * tw; tgt.pelvisZ = -0.08; }
+      }
+      if (s.grab === 'Crash Out') { tgt.armsUp = 1.6; tgt.pitch = -0.1; tgt.headPitch = -0.35; tgt.lift = 0.2; tgt.style = 0; tgt.look = -0.2; }
+      // spotting the landing: legs reach for the ground, arms come down
+      if (toLand < 0.24 && !s.flip) { const r = Math.max(0, toLand / 0.24); tgt.lift *= r; tgt.armsUp = Math.min(tgt.armsUp, 0.4 + 0.7 * r); tgt.style *= r; }
+      // spins lead with the shoulders and the head
+      const sp = s.spin || 0;
+      tgt.twist += THREE.MathUtils.clamp(sp * 0.13, -0.7, 0.7);
+      tgt.headYaw += THREE.MathUtils.clamp(sp * 0.2, -0.9, 0.9);
     }
+    // the landing: absorb it in the knees, chest over the board
+    if (s.mode === 'ground' && s.land > 0.02) { tgt.pelvisY -= 0.1 * s.land; tgt.pitch += 0.2 * s.land; tgt.armsUp += 0.25 * s.land; tgt.look += 0.15 * s.land; }
     if (s.mode === 'manual') {
       const n = s.nose ? 1 : -1;
       tgt.bPitch = n * 0.27; tgt.bPivot = n * 0.31; tgt.pitch = 0.05 - n * 0.12; tgt.armsUp = 0.6; tgt.swing = s.balance * 1.5;
@@ -249,7 +280,8 @@ export async function buildRider(deckArt) {
       const b = Math.min(1, s.bail * 2.5);
       tgt.pelvisY = lerp(0.6, 0.25, b); tgt.pitch = -0.4; tgt.armsUp = 1.2; tgt.headPitch = -0.4; tgt.headYaw = -0.4;
     }
-    for (const key in C) C[key] += (tgt[key] - C[key]) * k(s.mode === 'manual' || s.mode === 'grind' ? 14 : air ? 10 : 9);
+    const rate = s.mode === 'manual' || s.mode === 'grind' ? 14 : air ? 13 : s.land > 0.05 ? 16 : 9;
+    for (const key in C) C[key] += (tgt[key] - C[key]) * k(key === 'footLift' ? 22 : rate);
     // the special burns the fuse
     if (flame) {
       const f = 1 + Math.sin(t * 13) * 0.12 + Math.sin(t * 21.7) * 0.08 + Math.sin(t * 5.3) * 0.06;
@@ -261,6 +293,15 @@ export async function buildRider(deckArt) {
     // ----- board transform -----
     const flip = s.flip, fe = flip ? ease(Math.min(1, flip.t)) : 0;
     let fx = 0, fy = 0, fz = 0;
+    // the flick: the front foot slides off the nose corner (heel side for a kickflip, toes for a heelflip),
+    // the back foot scoops for the shove-its and the back-foot flips
+    let flickF = 0, scoopB = 0;
+    if (flip) {
+      const ft = Math.min(1, flip.t), fk = ft < 0.18 ? Math.sin((ft / 0.18) * Math.PI / 2) : Math.max(0, 1 - (ft - 0.18) / 0.3);
+      if (/Kickflip|360/.test(flip.kind)) flickF = -0.17 * fk;
+      else if (flip.kind === 'Heelflip') flickF = 0.17 * fk;
+      if (/Shove|360|Impossible|Hardflip/.test(flip.kind)) scoopB = -0.14 * fk;
+    }
     if (flip) {
       if (flip.kind === 'Kickflip') fz = TAU * fe;
       else if (flip.kind === 'Heelflip') fz = -TAU * fe;
@@ -270,7 +311,10 @@ export async function buildRider(deckArt) {
       else if (flip.kind === 'Hardflip') { fz = TAU * fe; fx = -Math.PI * fe; fy = Math.PI * fe; }
       else if (flip.kind === 'Double Kickflip') fz = 2 * TAU * fe;
     }
-    const pop = s.mode === 'air' && s.airT < 0.18 ? Math.sin((s.airT / 0.18) * Math.PI) * 0.45 : 0;   // tail snap on the ollie
+    // the ollie: the tail snaps down (nose up hard), the front foot drags up the grip to level it out
+    const a = s.airT || 0;
+    const pop = s.mode === 'air' && a < 0.26 ? (a < 0.05 ? a / 0.05 : Math.max(0, 1 - (a - 0.05) / 0.21) ** 1.5) * 0.62 : 0;
+    const slide = s.mode === 'air' && a < 0.3 ? Math.sin((a / 0.3) * Math.PI) : 0;
     eul.set(C.bPitch - pop + fx, C.bYaw + fy, C.bRoll + fz, 'YXZ');
     boardQ.setFromEuler(eul);
     board.quaternion.copy(boardQ);
@@ -288,7 +332,7 @@ export async function buildRider(deckArt) {
     pelvis.rotation.set(0, C.yaw, 0);
     chest.rotation.set(C.pitch, C.twist, 0, 'YXZ');
     neck.rotation.set(C.headPitch, 0, 0);
-    head.rotation.set(0, C.headYaw - C.twist, 0);
+    head.rotation.set(C.look, C.headYaw - C.twist, 0, 'YXZ');
     root.updateMatrixWorld(true);
     rootInv.copy(root.matrixWorld).invert();
     if (C.carry > 0.002) {
@@ -316,6 +360,8 @@ export async function buildRider(deckArt) {
         footBoard = false;
       } else {
         T.set(0, ANKLE + C.footLift, side === 'r' ? bz + C.push * 0.04 : bz);
+        if (side === 'r') { T.x += flickF; T.z += 0.15 * slide; T.y += 0.07 * slide; }
+        else T.x += scoopB;
         if (C.footLift > 0.01) T.add(v2.set(0, DECK + C.lift, 0));
         else T.applyMatrix4(board.matrixWorld).applyMatrix4(rootInv);
         footBoard = C.footLift <= 0.01;
@@ -353,6 +399,11 @@ export async function buildRider(deckArt) {
         A.z + front * (0.34 + 0.12 * Math.min(1, up)) - (C.push > 0.5 ? front * 0.2 : 0),
       );
       if (C.push > 0.05) handGoal[side].z += Math.sin(s.pushPhase * TAU + (side === 'l' ? 0 : Math.PI)) * 0.2 * C.push;
+      // on a grab the free arm is thrown up and out behind: the styled one
+      if (C.style > 0.01 && !(s.grab && GRABS[s.grab] && GRABS[s.grab][side])) {
+        W.set(-0.16, A.y + 0.22, A.z + front * 0.58);
+        handGoal[side].lerp(W, C.style);
+      }
       // grabs lock a hand onto the deck
       const gp = s.grab && GRABS[s.grab] && GRABS[s.grab][side];
       const wGoal = gp && s.mode === 'air' ? Math.min(1, s.grabK * 1.4) : 0;

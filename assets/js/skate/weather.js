@@ -15,13 +15,15 @@ export function buildRain(scene) {
 
   let wet = 0, raining = false, timer = 100 + Math.random() * 60;   // the first shower after a couple of minutes
   const FALL = 22, SLANT = 2.5;
-  function update(dt, camera) {
+  let open = 1;                                     // 0 under a roof: the metro, the sewer, under the deck
+  function update(dt, camera, covered = false) {
     timer -= dt;
     if (timer <= 0) { raining = !raining; timer = raining ? 50 + Math.random() * 30 : 150 + Math.random() * 110; }
     wet += ((raining ? 1 : 0) - wet) * Math.min(1, dt * 0.35);
-    lines.visible = wet > 0.02;
+    open += ((covered ? 0 : 1) - open) * Math.min(1, dt * 6);
+    lines.visible = wet > 0.02 && open > 0.02;
     if (!lines.visible) return;
-    mat.opacity = 0.4 * wet;
+    mat.opacity = 0.4 * wet * open;
     const cx = camera.position.x, cy = camera.position.y - 4, cz = camera.position.z;
     const shown = Math.floor(N * Math.min(1, wet * 1.2));
     for (let i = 0; i < N; i++) {
