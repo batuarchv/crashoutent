@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// Turns songs into the game's 16-bit console sound and lists them for the in-game player.
+// Turns songs into the game's 8-bit console sound and lists them for the in-game player.
 //
 //   1. put the songs in music-src/ (any format macOS can read: wav, aiff, mp3, m4a, flac)
 //      name them "Artist - Title.ext" so the player can show who and what
 //   2. node scripts/music/convert.mjs            (macOS: uses the built-in afconvert)
 //   3. the results land in assets/music/*.m4a and assets/music/playlist.json is rewritten
 //
-// The sound: 32 kHz, 16-bit, like the output of a 16-bit console's sound chip, through a soft
-// low-pass (that console's muffled top end), with the detail rounded to fewer bits for a little grit.
-//   --bits 12      bit depth of the grit (16 = none, 10 = crunchy)        default 12
-//   --lp 11000     low-pass cutoff in Hz                                   default 11000
-//   --hold 1       sample-and-hold factor (2 = 16 kHz aliasing, rougher)   default 1
+// The sound: 8-bit, like a sample played back on an 8-bit machine: the detail rounded to 256 steps
+// (that hiss and crunch), the rate held down to about 10.7 kHz (the aliasing ring) and a low-pass
+// for the dull top end. The file itself stays 16-bit 32 kHz so every browser plays it.
+//   --bits 8       bit depth of the grit (16 = none, 10 = milder, 6 = harsher)  default 8
+//   --lp 5500      low-pass cutoff in Hz                                         default 5500
+//   --hold 3       sample-and-hold factor (32 kHz / 3 ≈ 10.7 kHz)                default 3
 //   --clean        only convert to 16-bit 32 kHz, no colouring
 //   --kbps 160     AAC bitrate of the web file                             default 160
 // music-src/ is git-ignored: the masters never go into the repository, only the converted files.
@@ -24,7 +25,7 @@ const SRC = path.join(root, 'music-src'), OUT = path.join(root, 'assets/music');
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? Number(args[i + 1]) : def; };
 const CLEAN = args.includes('--clean');
-const BITS = opt('bits', 12), LP = opt('lp', 11000), HOLD = Math.max(1, Math.round(opt('hold', 1))), KBPS = opt('kbps', 160);
+const BITS = opt('bits', 8), LP = opt('lp', 5500), HOLD = Math.max(1, Math.round(opt('hold', 3))), KBPS = opt('kbps', 160);
 const RATE = 32000;
 
 const slug = (s) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'track';
@@ -102,4 +103,4 @@ for (const f of files) {
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 fs.writeFileSync(path.join(OUT, 'playlist.json'), JSON.stringify({ tracks }, null, 2) + '\n');
-console.log(`${tracks.length} track(s) in assets/music/playlist.json${CLEAN ? ' (clean 16-bit)' : ` (16-bit colour: ${BITS} bit, low-pass ${LP} Hz, hold ${HOLD})`}`);
+console.log(`${tracks.length} track(s) in assets/music/playlist.json${CLEAN ? ' (clean 16-bit)' : ` (8-bit colour: ${BITS} bit, low-pass ${LP} Hz, hold ${HOLD})`}`);

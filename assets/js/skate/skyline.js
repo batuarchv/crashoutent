@@ -2,8 +2,11 @@
 // draw call, no fog, so the horizon never goes empty and black), and a handful of landmark towers
 // standing in front of it, built low-poly and lit for the night:
 //   Vienna   Donauturm (shaft, disc, mast), the Riesenrad (it turns), Stephansdom's spire
-//   Ankara   Atakule (shaft and its round head), a big mosque with four minarets
-//   Istanbul Galata Tower, and on the band the Bosphorus bridge, domes and minarets
+//   Vienna   Karlskirche on Karlsplatz (the green dome, the portico, the two columns)
+//   Ankara   Atakule (shaft and its round head)
+//   Istanbul Galata Tower, the 15 Temmuz Şehitler Köprüsü over a strip of the Bosphorus
+// and in front of them, between the park walls and the landmarks, blocks of lit city buildings so the
+// towers rise out of a city instead of standing alone on empty ground
 import * as THREE from 'three';
 import { batchStatic } from './batch.js?v=1';
 
@@ -38,29 +41,6 @@ function bandCanvas() {
   blocks(150, 320, 30, 90, '#14141c', 0.16, ['rgba(233,179,106,0.7)', 'rgba(159,180,255,0.6)']);
   // landmarks painted into the far layer
   const sil = '#101016', lamp = '#ffcf7a';
-  const dome = (cx, base, R, mins = 2, minH = 150) => {         // a mosque: a big dome, half domes, minarets
-    x.fillStyle = sil;
-    x.beginPath(); x.arc(cx, base - 40, R, Math.PI, 0); x.fill(); x.fillRect(cx - R * 1.6, base - 40, R * 3.2, 40);
-    x.beginPath(); x.arc(cx - R * 1.05, base - 40, R * 0.55, Math.PI, 0); x.arc(cx + R * 1.05, base - 40, R * 0.55, Math.PI, 0); x.fill();
-    x.fillRect(cx - 1.5, base - 40 - R - 16, 3, 16);
-    for (let i = 0; i < mins; i++) {
-      const mx = cx + (i % 2 ? 1 : -1) * (R * 1.9 + Math.floor(i / 2) * 26);
-      x.fillStyle = sil; x.fillRect(mx - 3, base - minH, 6, minH);
-      x.beginPath(); x.moveTo(mx - 4, base - minH); x.lineTo(mx, base - minH - 26); x.lineTo(mx + 4, base - minH); x.fill();
-      x.fillRect(mx - 6, base - minH * 0.72, 12, 3);
-      x.fillStyle = lamp; x.fillRect(mx - 5, base - minH * 0.72 - 2, 10, 1);
-    }
-    x.fillStyle = 'rgba(255,207,122,0.6)'; for (let k = -3; k <= 3; k++) x.fillRect(cx + k * R * 0.35 - 2, base - 28, 3, 5);
-  };
-  const bridge = (x0, x1, deckY) => {                           // the Bosphorus bridge: two towers, a sag, its lights
-    x.fillStyle = sil; x.fillRect(x0, deckY, x1 - x0, 5);
-    const t0 = x0 + (x1 - x0) * 0.2, t1 = x0 + (x1 - x0) * 0.8, top = deckY - 120;
-    for (const tx of [t0, t1]) { x.fillRect(tx - 4, top, 3, H - top); x.fillRect(tx + 2, top, 3, H - top); x.fillRect(tx - 4, top + 20, 9, 3); }
-    x.strokeStyle = 'rgba(160,170,255,0.85)'; x.lineWidth = 1.5;
-    x.beginPath(); x.moveTo(x0, deckY - 10); x.quadraticCurveTo(x0 + (t0 - x0) / 2, deckY - 20, t0, top);
-    x.quadraticCurveTo((t0 + t1) / 2, deckY + 70, t1, top); x.quadraticCurveTo(x1 - (x1 - t1) / 2, deckY - 20, x1, deckY - 10); x.stroke();
-    for (let k = 0; k <= 40; k++) { x.fillStyle = k % 2 ? '#9fb4ff' : '#c58bff'; x.fillRect(x0 + (x1 - x0) * k / 40, deckY - 2, 2, 2); }
-  };
   const spire = (cx, base) => {                                 // Stephansdom: the nave roof and the tall spire
     x.fillStyle = sil;
     x.beginPath(); x.moveTo(cx - 90, base); x.lineTo(cx - 90, base - 70); x.lineTo(cx - 30, base - 120); x.lineTo(cx + 60, base - 120); x.lineTo(cx + 90, base - 70); x.lineTo(cx + 90, base); x.fill();
@@ -72,11 +52,11 @@ function bandCanvas() {
     x.fillStyle = 'rgba(159,180,255,0.35)'; for (let y = base - h + 10; y < base; y += 6) x.fillRect(cx - w / 2 + 3, y, w - 6, 1);
     x.fillStyle = '#ff2a1a'; x.fillRect(cx + w / 2 - 3, base - h - 34, 4, 4);
   };
-  dome(700, H, 60, 4, 170);
-  bridge(1250, 1900, H - 60);
+  tall(700, H, 30, 260);
+  tall(1500, H, 40, 330);
   tall(2150, H, 34, 300);
   spire(2600, H);
-  dome(3250, H, 46, 2, 140);
+  tall(3250, H, 28, 280);
   tall(3700, H, 26, 240);
   // near: taller and darker, more lit windows, in front of everything painted so far
   blocks(110, 250, 50, 140, '#0b0b10', 0.22, ['#e9b36a', '#e9b36a', '#9fb4ff', '#f1ece4']);
@@ -84,7 +64,13 @@ function bandCanvas() {
 }
 
 // ---------- the landmark towers ----------
-const basic = (color, o = {}) => new THREE.MeshBasicMaterial({ color, fog: false, ...o });
+// one material per plain colour, shared, so the batching can merge every part of that colour
+const plain = new Map();
+const basic = (color, o) => {
+  if (o) return new THREE.MeshBasicMaterial({ color, fog: false, ...o });
+  if (!plain.has(color)) plain.set(color, new THREE.MeshBasicMaterial({ color, fog: false }));
+  return plain.get(color);
+};
 function lightsTex(cols = ['#ffcf7a', '#ffcf7a', '#9fb4ff'], lit = 0.35, seed = 3) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 128;
   const x = c.getContext('2d'), r = rng(seed);
@@ -130,20 +116,99 @@ function galata() {                                       // Istanbul: a round s
   g.add(body, band, gal, roof, fin);
   return g;
 }
-function mosque() {                                       // Ankara: a big dome on a block, four minarets
+function karlskirche() {                                  // Vienna: Karlskirche, the green oval dome, the portico, the two columns
   const g = new THREE.Group();
-  const wall = basic('#cfc6b4');
-  const base = new THREE.Mesh(new THREE.BoxGeometry(22, 9, 22), wall); base.position.y = 4.5;
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 3, 20), basic('#ffffff', { map: lightsTex(['#ffcf7a'], 0.6, 11) })); drum.position.y = 10.5;
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(8.2, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), basic('#5d6a7c')); dome.position.y = 12;
-  const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.25, 3, 5), basic('#d8b25a')); fin.position.y = 21.5;
-  g.add(base, drum, dome, fin);
-  for (const [mx, mz] of [[-13, -13], [13, -13], [-13, 13], [13, 13]]) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.0, 30, 8), wall); m.position.set(mx, 15, mz);
-    const bal = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.1, 0.6, 8), basic('#ffcf7a')); bal.position.set(mx, 22, mz);
-    const bal2 = bal.clone(); bal2.position.y = 27;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.85, 4, 8), basic('#5d6a7c')); cone.position.set(mx, 32, mz);
-    g.add(m, bal, bal2, cone);
+  const stone = basic('#cdbf9c'), stoneD = basic('#a89a7a'), copper = basic('#5f9a84'), gold = basic('#e2b85a');
+  const nave = new THREE.Mesh(new THREE.BoxGeometry(20, 14, 16), stoneD); nave.position.set(0, 7, -6);
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(8.4, 8.8, 6, 20), basic('#ffffff', { map: lightsTex(['#ffd9a0'], 0.5, 21) })); drum.position.y = 17;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(8.4, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), copper); dome.scale.set(1, 1.45, 0.85); dome.position.y = 20;
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 4, 8), stone); lantern.position.y = 34;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.7, 3, 8), copper); cap.position.y = 37.5;
+  const cross = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.2, 0.25), gold); cross.position.y = 40;
+  const front = new THREE.Mesh(new THREE.BoxGeometry(12, 12, 4), stone); front.position.set(0, 6, 4);
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 13, 3), stone); ped.rotation.set(0, 0, Math.PI / 2); ped.scale.set(1, 1, 0.55); ped.position.set(0, 13.6, 6.2);
+  g.add(nave, drum, dome, lantern, cap, cross, front, ped);
+  for (let i = 0; i < 6; i++) {                           // the portico's columns
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 11, 8), stone); c.position.set(-5 + i * 2, 5.5, 6.6); g.add(c);
+  }
+  for (const sx of [-1, 1]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.8, 26, 12), stone); col.position.set(sx * 11, 13, 5);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3, 4.6), stoneD); base.position.set(sx * 11, 1.5, 5);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.4, 4.2), stoneD); top.position.set(sx * 11, 26.7, 5);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.3, 2.4, 8), copper); crown.position.set(sx * 11, 28.6, 5);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), gold); ball.position.set(sx * 11, 30.4, 5);
+    g.add(col, base, top, crown, ball);
+    for (let k = 0; k < 7; k++) {                         // the relief winding up the column, read as lit bands
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.78, 0.14, 4, 16), basic('#f0dcae')); ring.rotation.set(Math.PI / 2 + 0.22, 0, 0); ring.position.set(sx * 11, 4 + k * 3.2, 5); g.add(ring);
+    }
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(6, 15, 7), stone); wing.position.set(sx * 19, 7.5, 1);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.6, 5, 4), copper); roof.rotation.y = Math.PI / 4; roof.position.set(sx * 19, 17.5, 1);
+    g.add(wing, roof);
+  }
+  const pool = new THREE.Mesh(new THREE.BoxGeometry(30, 0.3, 14), basic('#0d1a26')); pool.position.set(0, 0.15, 19);   // the pond on Karlsplatz
+  g.add(pool);
+  return g;
+}
+function bridge() {                                       // Istanbul: 15 Temmuz Şehitler Köprüsü, a suspension bridge in changing light
+  const g = new THREE.Group();
+  const steel = basic('#2c2e38'), deckY = 14, half = 70, tw = 34, top = 40;
+  const water = new THREE.Mesh(new THREE.BoxGeometry(64, 0.2, 120), basic('#0a121c')); water.position.y = 0.1; g.add(water);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 1.2, 7), steel); deck.position.y = deckY; g.add(deck);
+  for (const tx of [-tw, tw]) {
+    for (const z of [-3.2, 3.2]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(1.6, top, 1.6), steel); leg.position.set(tx, top / 2, z); g.add(leg); }
+    for (const y of [deckY - 1, 26, top - 1]) { const beam = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 8), steel); beam.position.set(tx, y, 0); g.add(beam); }
+  }
+  // the cables: anchors at the ends, over the tower tops, sagging to just above the deck mid-span
+  const cy = (x) => { const ax = Math.abs(x); return ax <= tw ? deckY + 2 + (top - deckY - 2) * (x / tw) ** 2 : top - (top - deckY) * ((ax - tw) / (half - tw)); };
+  const lights = new THREE.Group(); lights.userData.dynamic = true;
+  const lit = new THREE.MeshBasicMaterial({ color: '#7f6bff', fog: false });
+  for (const z of [-3.4, 3.4]) {
+    const pts = []; for (let x = -half; x <= half; x += 2) pts.push(new THREE.Vector3(x, cy(x), z));
+    lights.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 140, 0.22, 4), lit));
+    for (let x = -tw + 4; x < tw; x += 4) { const h = cy(x) - deckY; const hg = new THREE.Mesh(new THREE.BoxGeometry(0.08, h, 0.08), steel); hg.position.set(x, deckY + h / 2, z); g.add(hg); }
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 0.25, 0.1), lit); strip.position.set(0, deckY - 0.5, z * 1.06); lights.add(strip);
+  }
+  g.add(lights);
+  let t = 0;
+  const glow = (dt) => { t += dt; lit.color.setHSL((0.72 + 0.12 * Math.sin(t * 0.25) + 1) % 1, 0.85, 0.62); };
+  return { g, glow };
+}
+// the city in front of the landmarks: lit blocks between the park walls and the towers
+function city(avoid) {
+  const g = new THREE.Group(), r = rng(4242);
+  const mats = [lightsTex(['#ffcf7a', '#ffcf7a', '#9fb4ff'], 0.3, 31), lightsTex(['#e9b36a', '#f1ece4'], 0.22, 32), lightsTex(['#9fb4ff', '#ffcf7a'], 0.38, 33)]
+    .map((t) => new THREE.MeshBasicMaterial({ map: t, fog: false }));
+  const roofM = new THREE.MeshBasicMaterial({ color: '#0d0d12', fog: false });
+  const C = [17, -18];
+  let n = 0;
+  for (let i = 0; i < 2000 && n < 300; i++) {
+    const a = r() * Math.PI * 2, rad = 64 + r() * 62;
+    const x = C[0] + Math.cos(a) * rad, z = C[1] + Math.sin(a) * rad;
+    if (x > -36 && x < 70 && z > -72 && z < 36) continue;               // the park, the yard, the metro and the bowl
+    let near = Infinity, clear = false;
+    for (const [lx, lz, cr] of avoid) { const d = Math.hypot(x - lx, z - lz); near = Math.min(near, d - cr); if (d < cr) clear = true; }
+    if (clear) continue;
+    const w = 6 + r() * 8, d = 6 + r() * 8;
+    // low near the park and taller further out, so the rows step up towards the horizon
+    let h = Math.max(4, (rad - 58) * (0.16 + r() * 0.14)) + r() * 3;
+    if (near < 16) h = Math.min(h, 5 + r() * 5);                          // low round a landmark's foot, so it stands clear
+    for (const [lx, lz] of avoid) {                                       // never in the line of sight from the park to a landmark
+      const la = Math.atan2(lz - C[1], lx - C[0]), lr = Math.hypot(lx - C[0], lz - C[1]);
+      const da = Math.abs(Math.atan2(Math.sin(a - la), Math.cos(a - la)));
+      if (da < 0.16 && rad < lr) h = Math.min(h, 4 + r() * 3);
+    }
+    const geo = new THREE.BoxGeometry(w, h, d);
+    const uv = geo.attributes.uv;
+    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
+      const j = f * 4 + k, u = uv.getX(j), v = uv.getY(j);
+      if (f === 2 || f === 3) uv.setXY(j, 0.02, 0.995);                    // roofs: the dark band above the windows
+      else uv.setXY(j, u * (f < 2 ? d : w) / 20, v * h / 40);
+    }
+    const m = new THREE.Mesh(geo, mats[Math.floor(r() * mats.length)]);
+    m.position.set(x, h / 2, z); m.rotation.y = -a;
+    g.add(m);
+    if (r() < 0.35) { const pr = new THREE.Mesh(new THREE.BoxGeometry(w * 0.4, 2.5, d * 0.4), roofM); pr.position.set(x, h + 1.25, z); pr.rotation.y = -a; g.add(pr); }
+    n++;
   }
   return g;
 }
@@ -199,9 +264,12 @@ export function buildSkyline(scene) {
   put(donauturm(), -70, -95, 1);                          // north-west, over the park
   put(galata(), 95, -40, 1.1);                            // east, past the yard
   put(atakule(), -85, 45, 1);                             // south-west
-  put(mosque(), 40, 95, 1, 0.3);                          // south
+  const br = bridge(); put(br.g, 40, 104, 1, 0);          // south: the bridge over its strip of water
+  put(karlskirche(), -94, -20, 1.25, Math.PI / 2);         // west: Karlskirche, facing the park
   put(stephansdom(), 100, 40, 1, -0.4);                   // south-east
   const wheel = riesenrad(); put(wheel.g, 25, -112, 1, 0.2);   // north, behind the park
+  // clear ground round every landmark [x, z, radius]; the bridge keeps its water and both ends free
+  towers.add(city([[-70, -95, 9], [95, -40, 10], [-85, 45, 9], [100, 40, 18], [25, -112, 20], [-94, -20, 34], [40, 104, 36], [-30, 104, 10], [110, 104, 10]]));
   towers.traverse((o) => { if (o.material) o.material.fog = false; });
   scene.add(towers);
   batchStatic(towers);                                    // one draw per material, the wheel keeps turning
@@ -210,6 +278,7 @@ export function buildSkyline(scene) {
     update(dt, camera) {
       band.position.set(camera.position.x, HB / 2 - 2, camera.position.z);
       wheel.spin(dt);
+      br.glow(dt);
     },
   };
 }

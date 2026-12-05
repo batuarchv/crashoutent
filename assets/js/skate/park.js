@@ -264,8 +264,8 @@ export async function buildPark(scene, { anisotropy = 1 } = {}) {
   })();
   const cityMat = lam({ color: '#ffffff', map: art.tex(winC, { repeat: [1, 1] }), emissive: '#ffffff', emissiveMap: art.tex(winC, { repeat: [1, 1] }), emissiveIntensity: 0.9 });
   const rc = art.rng(5), city = [];
-  for (const [x, z, w, d] of [[-18, -78, 14, 8], [4, -82, 12, 10], [26, -77, 12, 8], [50, -80, 14, 8], [-40, -50, 8, 14], [70, -8, 8, 16], [69, 14, 8, 14], [40, 30, 16, 8], [14, 40, 12, 8], [-42, -22, 10, 14], [-41, 24, 8, 12]]) {
-    const h = 10 + rc() * 16;
+  for (const [x, z, w, d] of [[-18, -78, 14, 8], [4, -82, 12, 10], [26, -77, 12, 8], [50, -80, 14, 8], [-40, -50, 8, 14], [70, -8, 8, 16], [69, 14, 8, 14], [40, 30, 16, 8], [14, 40, 12, 8], [-41, 24, 8, 12]]) {
+    const h = 8 + rc() * 8;                                  // low enough that the landmarks behind stay in view
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cityMat);
     const g = b.geometry.attributes.uv;
     for (let i = 0; i < g.count; i++) g.setXY(i, g.getX(i) * w / 6, g.getY(i) * h / 12);

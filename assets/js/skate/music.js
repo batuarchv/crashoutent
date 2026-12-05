@@ -1,5 +1,5 @@
 // In-game music: the tracks listed in assets/music/playlist.json (made by scripts/music/convert.mjs,
-// which turns each song into a 16-bit console-style file), shuffled, one after another.
+// which turns each song into an 8-bit console-style file), shuffled, one after another.
 // It streams through an <audio> element into WebAudio so the level can be set on iPhones too
 // (iOS ignores audio.volume), sits under the sound effects, dips while the game is paused
 // and follows the mute switch. Nothing plays until the first tap or key (browsers ask for that).

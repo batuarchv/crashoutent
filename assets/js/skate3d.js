@@ -5,7 +5,7 @@
 // Rendered at a low resolution with simple materials, so it looks like an old console and stays light.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildPark, A } from './skate/park.js?v=10';
+import { buildPark, A } from './skate/park.js?v=11';
 import { buildRider } from './skate/rider.js?v=3';
 import { buildSky } from './skate/sky.js?v=7';
 import * as art from './skate/art.js?v=2';
@@ -16,7 +16,7 @@ import { buildRain } from './skate/weather.js?v=1';
 import { buildMusic } from './skate/music.js?v=1';
 import { loadMissions, MISSIONS } from './skate/missions.js?v=4';
 import { batchStatic } from './skate/batch.js?v=1';
-import { buildSkyline } from './skate/skyline.js?v=2';
+import { buildSkyline } from './skate/skyline.js?v=3';
 import { buildBoard } from './skate/board.js?v=3';
 
 const panel = document.getElementById('oyun');
@@ -554,6 +554,18 @@ async function init() {
 
   const localLz = (el, x, z) => (x - el.cx) * el.s + (z - el.cz) * el.c;
 
+  // is there a wall a short way ahead (the board's nose, the walker's toes)? Walk the probe along the
+  // surface in small steps, so a ramp or a slope that rises steadily is climbed and only a real step up
+  // (a wall, the side of a block) counts: probing at the feet's height took a steep transition for a wall
+  function noseBlocked(x, z, fx, fz, len) {
+    let y = p.y;
+    for (let k = 1; k <= 4; k++) {
+      const qx = x + fx * len * k / 4, qz = z + fz * len * k / 4;
+      if (blocked(qx, qz, y)) return true;
+      y = Math.max(y - 0.45, H(qx, qz, y));
+    }
+    return false;
+  }
   function stepGround(dt, manual = false) {
     const steer = manual ? steerIn() * 0.25 : steerIn();
     steerNow += (steer - steerNow) * Math.min(1, dt * 10);
@@ -592,7 +604,7 @@ async function init() {
     // the board's nose is ~0.4 m ahead of the feet: feel for walls there too, so it never sinks into one
     const px0 = nx + fx * 0.38, pz0 = nz + fz * 0.38;
     if (blocked(nx, nz, p.y)) { bounce(nx, nz); return; }
-    if (speed > 0.3 && blocked(px0, pz0, p.y)) { bounce(px0, pz0); return; }
+    if (speed > 0.3 && noseBlocked(nx, nz, fx, fz, 0.38)) { bounce(px0, pz0); return; }
     const nh = H(nx, nz, p.y);
     for (const r of rails) {                                 // rails are solid when you roll into them
       if (r.kind !== 'rail') continue;
@@ -636,7 +648,7 @@ async function init() {
     const nx = p.x + fx * walkSp * dt, nz = p.z + fz * walkSp * dt;
     const ground = H(p.x, p.z, p.y + 0.05);
     const dirW = Math.sign(walkSp) * 0.25;
-    if (Math.abs(walkSp) > 0.01 && !blocked(nx, nz, p.y) && !blocked(nx + fx * dirW, nz + fz * dirW, p.y)) {
+    if (Math.abs(walkSp) > 0.01 && !blocked(nx, nz, p.y) && !noseBlocked(nx, nz, fx, fz, dirW)) {
       const nh = H(nx, nz, p.y + 0.5);                        // a curb or a stair is stepped up
       if (nh - p.y < 0.5 && !(ceil && ceil(nx, nz, nh) < nh + 1.7)) { p.x = nx; p.z = nz; walkPhase += Math.abs(walkSp) * dt * 1.5; }
       else walkSp *= 0.3;
@@ -1185,14 +1197,15 @@ async function init() {
       camera.position.set(p.x + vx * Math.cos(yaw) + vz * Math.sin(yaw), p.y + vy, p.z - vx * Math.sin(yaw) + vz * Math.cos(yaw));
       camera.lookAt(p.x, p.y + 0.9, p.z);
     }
+    if (camFn) camFn({ camera, p, yaw: heading + offset, heading, mode, speed, dt, H });
   }
-  let testView = null, panT = 0;
+  let testView = null, panT = 0, camFn = null, manualClock = false, pixOverride = 0;
   const panAt = new THREE.Vector3(), panDir = new THREE.Vector3();
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(1, PIXELS / Math.min(w, h)));
+    renderer.setPixelRatio(pixOverride ? pixOverride / Math.min(w, h) : Math.min(1, PIXELS / Math.min(w, h)));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.fov = w / h < 1 ? Math.min(88, 60 + (h / w - 1) * 24) : 60;     // tall phone: see more of the park
@@ -1241,6 +1254,7 @@ async function init() {
   let frameErr = 0;
   let perfMs = 0;
   function frame(now) {
+    if (manualClock) { raf = requestAnimationFrame(frame); return; }
     const t0 = performance.now();
     try { frameBody(now); perfMs += (performance.now() - t0 - perfMs) * 0.05; } catch (err) {
       if (!frameErr++) console.error(err);
@@ -1290,7 +1304,7 @@ async function init() {
   if (new URLSearchParams(location.search).has('skatetest')) {
     window.__skate = {
       get s() { return { state, mode, p: p.toArray().map((v) => +v.toFixed(2)), speed: +speed.toFixed(2), offset: +offset.toFixed(2), score, tricks: tricks.map((t) => t.name), live: comboText, special, time: +upT.toFixed(1), up: +streak.toFixed(1), bestUp, mission: missions.index, letters: letters.filter((l) => l.got).map((l) => l.ch).join('') }; },
-      set(x, z, h, sp, y = 0.5) { p.set(x, H(x, z, y), z); camY = p.y; heading = h; camYaw = h; speed = sp; mode = 'ground'; lastVy = 0; },
+      set(x, z, h, sp, y = 0.5) { p.set(x, H(x, z, y), z); camY = p.y; heading = h; camYaw = h; speed = sp; mode = 'ground'; lastVy = 0; offset = 0; vel.set(0, 0, 0); flip = grab = grind = man = null; rig.visible = true; },
       special(v) { special = v; },
       view(v) { testView = v; },
       rain(v) { rain.force(v); },
@@ -1298,6 +1312,14 @@ async function init() {
       sky(i, ev) { if (i !== undefined) sky?.force(i, ev); return sky?.state(); },
       freeze(v) { if (v) state = 'idle'; },
       world, H, blocked,
+      // promo recording: drive the game frame by frame with a fixed step, inputs and a camera of our own
+      press, release, gp, camera,
+      cam(f) { camFn = f; },
+      pixels(n) { pixOverride = n; resize(); },
+      get bombs() { return bombs; },
+      manual(v) { manualClock = v; last = 0; },
+      tick(dt) { active = true; const now = last + dt * 1000; try { frameBody(now); } catch (err) { console.error(err); } },
+      tune(o) { if ('special' in o) special = o.special; if ('heading' in o) heading = o.heading; if ('speed' in o) speed = o.speed; },
       info() { const r = renderer.info.render; let n = 0, m = 0; scene.traverse((o) => { n++; if (o.isMesh && o.visible) m++; }); return { batched, calls: r.calls, tris: r.triangles, objs: n, meshes: m, progs: renderer.info.programs.length, ms: perfMs }; },
     };
   }
