@@ -1488,7 +1488,7 @@ async function init() {
   // test hook (only with ?skatetest in the address): a view of the run for automated checks
   if (new URLSearchParams(location.search).has('skatetest')) {
     window.__skate = {
-      get s() { return { state, mode, p: p.toArray().map((v) => +v.toFixed(2)), speed: +speed.toFixed(2), offset: +offset.toFixed(2), score, tricks: tricks.map((t) => t.name), live: comboText, special, time: +upT.toFixed(1), up: +streak.toFixed(1), bestUp, mission: missions.index, letters: letters.filter((l) => l.got).map((l) => l.ch).join('') }; },
+      get s() { return { state, mode, heading, p: p.toArray().map((v) => +v.toFixed(2)), speed: +speed.toFixed(2), offset: +offset.toFixed(2), score, tricks: tricks.map((t) => t.name), live: comboText, special, time: +upT.toFixed(1), up: +streak.toFixed(1), bestUp, mission: missions.index, letters: letters.filter((l) => l.got).map((l) => l.ch).join('') }; },
       set(x, z, h, sp, y = 0.5) { p.set(x, H(x, z, y), z); camY = p.y; heading = h; camYaw = h; speed = sp; mode = 'ground'; lastVy = 0; offset = 0; vel.set(0, 0, 0); flip = grab = grind = man = null; rig.visible = true; },
       special(v) { special = v; },
       view(v) { testView = v; },
@@ -1498,12 +1498,26 @@ async function init() {
       freeze(v) { if (v) state = 'idle'; },
       world, H, blocked,
       // promo recording: drive the game frame by frame with a fixed step, inputs and a camera of our own
-      press, release, gp, camera,
+      press, release, gp, camera, scene,
       cam(f) { camFn = f; },
       pixels(n) { pixOverride = n; resize(); },
       get bombs() { return bombs; },
       crash(x, y, z) { crash.hit(new THREE.Vector3(x, y, z)); },
       sfxCapture(c, clk, g) { sfx.capture(c, clk, g); },
+      // first opaque thing on the line a→b (for a recording camera that must not sit behind a lamp post)
+      ray(ax, ay, az, bx, by, bz) {
+        const o = new THREE.Vector3(ax, ay, az), d = new THREE.Vector3(bx - ax, by - ay, bz - az), L = d.length();
+        const rc = new THREE.Raycaster(o, d.normalize(), 0.05, L); rc.camera = camera;
+        for (const h of rc.intersectObjects(scene.children, true)) {
+          let q = h.object, vis = true;
+          for (let u = q; u; u = u.parent) if (!u.visible) { vis = false; break; }
+          if (!vis || q.isSprite || q.isPoints || q.isLine || q === rig) continue;
+          const mt = [].concat(q.material)[0];
+          if (mt && mt.transparent && mt.opacity < 0.7) continue;
+          return h.distance;
+        }
+        return -1;
+      },
       manual(v) { manualClock = v; last = 0; },
       tick(dt) { active = true; const now = last + dt * 1000; try { frameBody(now); } catch (err) { console.error(err); } },
       tune(o) { if ('special' in o) special = o.special; if ('heading' in o) heading = o.heading; if ('speed' in o) speed = o.speed; },
